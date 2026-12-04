@@ -1,10 +1,16 @@
 import axios from "axios";
+import { API_BASE_URL, APP_EVENTS, STORAGE_KEYS } from "../constants/config";
 
-export const STORAGE_USER_KEY = "ai_assistant_auth_user";
-export const STORAGE_TOKEN_KEY = "ai_assistant_auth_token";
-export const STORAGE_REFRESH_TOKEN_KEY = "ai_assistant_auth_refresh_token";
+export const STORAGE_USER_KEY = STORAGE_KEYS.USER;
+export const STORAGE_TOKEN_KEY = STORAGE_KEYS.TOKEN;
+export const STORAGE_REFRESH_TOKEN_KEY = STORAGE_KEYS.REFRESH_TOKEN;
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8001/api/v1";
+const AUTH_SKIP_RETRY_PATHS = [
+  "/auth/login",
+  "/auth/refresh",
+  "/auth/logout",
+  "/auth/signin",
+];
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -43,16 +49,9 @@ api.interceptors.response.use(
     const originalRequest = error.config;
     const status = error.response?.status;
 
-    // Check if 401 Unauthorized and not already retried
     if (status === 401 && originalRequest && !originalRequest._retry) {
       const requestUrl = (originalRequest.url || "").toLowerCase();
-      // Don't loop if login, refresh, or logout itself failed with 401
-      if (
-        requestUrl.includes("/auth/login") ||
-        requestUrl.includes("/auth/refresh") ||
-        requestUrl.includes("/auth/logout") ||
-        requestUrl.includes("/auth/signin")
-      ) {
+      if (AUTH_SKIP_RETRY_PATHS.some((path) => requestUrl.includes(path))) {
         return Promise.reject(error);
       }
 
@@ -75,7 +74,7 @@ api.interceptors.response.use(
           localStorage.removeItem(STORAGE_USER_KEY);
           localStorage.removeItem(STORAGE_TOKEN_KEY);
           localStorage.removeItem(STORAGE_REFRESH_TOKEN_KEY);
-          window.dispatchEvent(new CustomEvent("ai-assistant-unauthorized"));
+          window.dispatchEvent(new CustomEvent(APP_EVENTS.UNAUTHORIZED));
         }
       }
     }

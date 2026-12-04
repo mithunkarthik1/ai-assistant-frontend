@@ -1,246 +1,20 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   X,
   Search,
   FileText,
   Download,
   ExternalLink,
-  ChevronRight,
   BookOpen,
-  ArrowUpRight,
-  CheckCircle2,
   ArrowLeft,
   Image as ImageIcon,
-  ZoomIn,
-  Maximize2,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { APP_EVENTS, DEFAULT_POLICY_DOC } from "../../constants/config";
+import { useEscapeKey } from "../../hooks/useEscapeKey";
 import { getDocumentPages, getPolicyPdfUrl } from "../../services/chatService";
-
-function ImageWithLightbox({ src, alt, isDark }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [zoomLevel, setZoomLevel] = useState(1);
-
-  const fullSrc = useMemo(() => {
-    if (!src) return "";
-    if (src.startsWith("http://") || src.startsWith("https://")) return src;
-    const apiHost = import.meta.env.VITE_API_BASE_URL
-      ? import.meta.env.VITE_API_BASE_URL.replace(/\/api\/v1\/?$/, "")
-      : "http://localhost:8001";
-    return `${apiHost}${src.startsWith("/") ? "" : "/"}${src}`;
-  }, [src]);
-
-  return (
-    <>
-      <figure
-        className={`my-4 rounded-xl overflow-hidden border shadow-xs transition-all duration-200 group ${
-          isDark
-            ? "border-zinc-800 bg-zinc-900/90 hover:border-indigo-600/60"
-            : "border-slate-200 bg-white hover:border-indigo-300"
-        }`}
-      >
-        <div
-          className={`px-3 py-2 border-b flex items-center justify-between text-xs font-medium ${
-            isDark ? "border-zinc-800 bg-zinc-950/60 text-zinc-300" : "border-slate-100 bg-slate-50 text-slate-700"
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <ImageIcon className="w-4 h-4 text-indigo-500" />
-            <span className="font-semibold">{alt || "Embedded Diagram / Image"}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setZoomLevel(1);
-              setIsOpen(true);
-            }}
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition cursor-pointer border ${
-              isDark
-                ? "bg-zinc-800 hover:bg-zinc-700 text-indigo-300 border-zinc-700"
-                : "bg-white hover:bg-slate-100 text-indigo-600 border-slate-200"
-            }`}
-            title="Open high-resolution view in Lightbox"
-          >
-            <Maximize2 className="w-3 h-3" />
-            <span>Enlarge</span>
-          </button>
-        </div>
-
-        <div
-          className="relative cursor-pointer overflow-hidden p-2 flex items-center justify-center bg-black/5"
-          onClick={() => {
-            setZoomLevel(1);
-            setIsOpen(true);
-          }}
-        >
-          <img
-            src={fullSrc}
-            alt={alt || "Diagram"}
-            loading="lazy"
-            className="max-h-[380px] w-auto object-contain rounded-lg transition-transform duration-200 group-hover:scale-[1.01]"
-          />
-          <div className="absolute inset-0 bg-indigo-950/15 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
-            <span className="bg-black/75 text-white text-xs px-2.5 py-1 rounded-full shadow-md backdrop-blur-xs flex items-center gap-1.5 font-medium">
-              <ZoomIn className="w-3.5 h-3.5" /> Click to view full image
-            </span>
-          </div>
-        </div>
-      </figure>
-
-      {isOpen && (
-        <div
-          style={{ zIndex: 90 }}
-          className="fixed inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-150"
-          onClick={() => setIsOpen(false)}
-        >
-          <div
-            className="w-full max-w-5xl flex items-center justify-between py-2 px-4 mb-2 bg-zinc-900 text-white rounded-lg border border-zinc-800 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2">
-              <ImageIcon className="w-4 h-4 text-indigo-400" />
-              <span className="text-sm font-semibold truncate max-w-md">{alt || "Diagram Preview"}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setZoomLevel((z) => Math.max(0.5, z - 0.25))}
-                className="px-2.5 py-1 text-xs bg-zinc-800 hover:bg-zinc-700 rounded text-zinc-200 border border-zinc-700 cursor-pointer font-bold"
-                title="Zoom Out"
-              >
-                -
-              </button>
-              <span className="text-xs font-mono text-zinc-400 w-12 text-center">{Math.round(zoomLevel * 100)}%</span>
-              <button
-                type="button"
-                onClick={() => setZoomLevel((z) => Math.min(3, z + 0.25))}
-                className="px-2.5 py-1 text-xs bg-zinc-800 hover:bg-zinc-700 rounded text-zinc-200 border border-zinc-700 cursor-pointer font-bold"
-                title="Zoom In"
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoomLevel(1)}
-                className="px-2.5 py-1 text-xs bg-zinc-800 hover:bg-zinc-700 rounded text-zinc-200 border border-zinc-700 cursor-pointer"
-                title="Reset Zoom"
-              >
-                100%
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsOpen(false)}
-                className="p-1.5 ml-2 hover:bg-zinc-800 rounded-lg text-zinc-400 hover:text-white transition cursor-pointer"
-                title="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            className="flex-1 w-full max-w-6xl overflow-auto flex items-center justify-center p-2 rounded-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={fullSrc}
-              alt={alt || "Diagram"}
-              style={{ transform: `scale(${zoomLevel})`, transformOrigin: "center center", transition: "transform 0.15s ease-out" }}
-              className="max-h-[85vh] max-w-[90vw] object-contain rounded-lg shadow-2xl"
-            />
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-
-function parseDocumentBlocks(rawText) {
-  if (!rawText) return [];
-
-  // Normalize line endings and extra horizontal whitespace
-  let text = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  text = text.replace(/[ \t]+/g, " ");
-
-  const rawLines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (rawLines.length === 0) return [];
-
-  const blocks = [];
-  let currentWords = [];
-  let currentType = "p"; // "p" | "heading" | "bullet" | "image_ocr" | "image"
-
-  const flush = () => {
-    if (currentWords.length > 0) {
-      const combined = currentWords.join(currentType === "image_ocr" ? "\n" : " ").trim();
-      if (combined) {
-        blocks.push({ type: currentType, text: combined });
-      }
-      currentWords = [];
-      currentType = "p";
-    }
-  };
-
-  for (let i = 0; i < rawLines.length; i++) {
-    let line = rawLines[i];
-
-    // Markdown Image line: ![alt](src)
-    const imgMatch = line.match(/^!\[(.*?)\]\((.*?)\)/);
-    if (imgMatch) {
-      flush();
-      blocks.push({ type: "image", alt: imgMatch[1], src: imgMatch[2] });
-      continue;
-    }
-
-    // Embedded Image / Diagram OCR blocks
-    if (line.includes("[Image / Diagram Content]") || line.startsWith("[Image Content]")) {
-      flush();
-      currentType = "image_ocr";
-      const cleanLine = line.replace(/\[Image\s*(?:\/\s*Diagram\s*)?Content\]:?/i, "").trim();
-      if (cleanLine) currentWords.push(cleanLine);
-      continue;
-    }
-
-    if (currentType === "image_ocr") {
-      const isHeadingLine = (line.endsWith(":") && line.split(" ").length <= 8) || /^(?:Section|Article|Chapter|Part|\d+\.)\s+/i.test(line);
-      if (isHeadingLine && !line.includes("[Image")) {
-        flush();
-      } else {
-        currentWords.push(line);
-        continue;
-      }
-    }
-
-    // Standalone bullet markers
-    if (["●", "○", "•", "■", "◆", "►"].includes(line)) {
-      flush();
-      currentType = "bullet";
-      continue;
-    }
-
-    const isBullet = /^[●○•■◆►\-\*]\s/.test(line) || /^\d+[\.\)]\s/.test(line);
-    const trimmedColon = line.replace(/[:.]/g, "").toLowerCase().trim();
-    const invalidHeadingWords = ["are", "is", "was", "were", "ex", "eg", "note", "case", "such as", "as follows", "1", "2", "3", "4", "5"];
-    const isHeading =
-      (line.endsWith(":") && line.split(" ").length <= 8 && !invalidHeadingWords.includes(trimmedColon) && trimmedColon.length >= 3) ||
-      /^(?:Section|Article|Chapter|Part)\s+\d+/i.test(line) ||
-      line.startsWith("#");
-
-    if (isBullet) {
-      flush();
-      currentType = "bullet";
-      const cleanLine = line.replace(/^[●○•■◆►\-\*]\s*/, "");
-      if (cleanLine) currentWords.push(cleanLine);
-    } else if (isHeading) {
-      flush();
-      blocks.push({ type: "heading", text: line.replace(/^#+\s*/, "") });
-    } else {
-      currentWords.push(line);
-    }
-  }
-
-  flush();
-  return blocks;
-}
+import { parseDocumentBlocks } from "../../utils/documentParser";
+import ImageWithLightbox from "./ImageWithLightbox";
 
 export default function PolicyHandbookModal({
   isOpen,
@@ -249,8 +23,8 @@ export default function PolicyHandbookModal({
   highlightText = "",
   targetSection = null,
   targetTopic = null,
-  documentId = "00000000-0000-0000-0000-000000000002",
-  documentName = "WorkPilot_Company_Policy.pdf",
+  documentId = DEFAULT_POLICY_DOC.documentId,
+  documentName = DEFAULT_POLICY_DOC.documentName,
   isDefault = true,
   isDark = false,
 }) {
@@ -260,27 +34,21 @@ export default function PolicyHandbookModal({
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("reader"); // "reader" | "raw_pdf"
   const [selectedPage, setSelectedPage] = useState(initialPage);
-  const [focusedSectionId, setFocusedSectionId] = useState(null);
   const pageRefs = useRef({});
   const scrollContainerRef = useRef(null);
-  const loadedDocIdRef = useRef(null);
 
   const pdfUrl = getPolicyPdfUrl();
 
-  // Reset tab to reader if not default policy
   useEffect(() => {
     if (!isDefault) {
       setActiveTab("reader");
     }
   }, [isDefault, documentId]);
 
-  // Reset search query and focused section whenever modal opens, closes, or document changes
   useEffect(() => {
     setSearchQuery("");
-    setFocusedSectionId(null);
   }, [isOpen, documentId]);
 
-  // Load structured pages when modal opens or document changes
   useEffect(() => {
     async function loadPages() {
       try {
@@ -288,7 +56,6 @@ export default function PolicyHandbookModal({
         const data = await getDocumentPages(documentId);
         setPages(data.pages || []);
         setDocFileType(data.file_type || "");
-        loadedDocIdRef.current = documentId;
       } catch (err) {
         console.error("Failed to load document pages:", err);
       } finally {
@@ -300,12 +67,15 @@ export default function PolicyHandbookModal({
     }
   }, [isOpen, documentId]);
 
-  // Extract all topics and sections across pages for quick navigation
   const allTopics = useMemo(() => {
     const list = [];
     pages.forEach((p, pIdx) => {
       const pageNum = p.page || p.page_number || pIdx + 1;
-      if (Array.isArray(p.sections) && p.sections.length > 0 && typeof p.sections[0] === "object") {
+      if (
+        Array.isArray(p.sections) &&
+        p.sections.length > 0 &&
+        typeof p.sections[0] === "object"
+      ) {
         p.sections.forEach((sec) => {
           list.push({
             pageNum,
@@ -316,7 +86,6 @@ export default function PolicyHandbookModal({
             isBullet: false,
           });
 
-          // Also index every bullet subtopic so topics like "Paternity Leave", "Full and Final Settlement", etc. can be jumped to directly!
           (sec.bullets || []).forEach((b, bIdx) => {
             if (b.includes(":")) {
               const [bLabel] = b.split(":", 1);
@@ -337,11 +106,12 @@ export default function PolicyHandbookModal({
           });
         });
       } else {
-        const pageText = p.content || (p.chunks ? p.chunks.map((c) => c.content).join("\n\n") : "");
+        const pageText =
+          p.content ||
+          (p.chunks ? p.chunks.map((c) => c.content).join("\n\n") : "");
         const lines = pageText.split("\n");
         let foundMdHeadings = false;
 
-        // 1. Extract markdown headings (#, ##, ###)
         lines.forEach((l) => {
           const m = l.match(/^(#{1,6})\s+(.+)$/);
           if (m) {
@@ -349,7 +119,12 @@ export default function PolicyHandbookModal({
             const level = m[1].length;
             const rawTitle = m[2].replace(/[*_`]/g, "").trim();
             const slug = rawTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-            if (rawTitle.length >= 2 && !list.some((item) => item.pageNum === pageNum && item.title === rawTitle)) {
+            if (
+              rawTitle.length >= 2 &&
+              !list.some(
+                (item) => item.pageNum === pageNum && item.title === rawTitle
+              )
+            ) {
               list.push({
                 pageNum,
                 title: rawTitle,
@@ -361,10 +136,9 @@ export default function PolicyHandbookModal({
           }
         });
 
-        // 2. Fallback to parseDocumentBlocks if no markdown headings
         if (!foundMdHeadings) {
           const blocks = parseDocumentBlocks(pageText);
-          blocks.forEach((b, bIdx) => {
+          blocks.forEach((b) => {
             if (b.type === "heading") {
               const cleanT = b.text.replace(/[:.]/g, "").trim();
               const slug = cleanT.toLowerCase().replace(/[^a-z0-9]+/g, "-");
@@ -379,7 +153,6 @@ export default function PolicyHandbookModal({
           });
         }
 
-        // 3. Also index unique chunk topics from uploaded documents
         if (Array.isArray(p.chunks)) {
           p.chunks.forEach((chk) => {
             const topic = (chk.topic || chk.section || "").trim();
@@ -388,7 +161,9 @@ export default function PolicyHandbookModal({
               topic &&
               topic !== "General" &&
               topic !== "Overview" &&
-              !list.some((item) => item.pageNum === pageNum && item.title === topic)
+              !list.some(
+                (item) => item.pageNum === pageNum && item.title === topic
+              )
             ) {
               list.push({
                 pageNum,
@@ -405,68 +180,77 @@ export default function PolicyHandbookModal({
     return list;
   }, [pages]);
 
-  // Helper to jump to a specific topic
-  const jumpToTopic = (topicItem) => {
-    setSelectedPage(topicItem.pageNum);
-    if (activeTab !== "reader") {
-      setActiveTab("reader");
-    }
+  const jumpToTopic = useCallback(
+    (topicItem) => {
+      setSelectedPage(topicItem.pageNum);
+      if (activeTab !== "reader") {
+        setActiveTab("reader");
+      }
 
-    const doScroll = (retries = 0) => {
-      const topicSlug = topicItem.title?.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      const el = document.getElementById(topicItem.id) ||
-                 (topicSlug && document.getElementById(`heading-${topicSlug}`)) ||
-                 (topicItem.parentSectionId && document.getElementById(topicItem.parentSectionId));
-      const scrollContainer = scrollContainerRef.current;
+      const doScroll = (retries = 0) => {
+        const topicSlug = topicItem.title
+          ?.toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-");
+        const el =
+          document.getElementById(topicItem.id) ||
+          (topicSlug && document.getElementById(`heading-${topicSlug}`)) ||
+          (topicItem.parentSectionId &&
+            document.getElementById(topicItem.parentSectionId));
+        const scrollContainer = scrollContainerRef.current;
 
-      if (el && scrollContainer) {
-        const containerRect = scrollContainer.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-        const targetScrollTop = elRect.top - containerRect.top + scrollContainer.scrollTop;
-        scrollContainer.scrollTo({
-          top: Math.max(0, targetScrollTop - 25),
-          behavior: "smooth",
-        });
-        setFocusedSectionId(topicItem.id);
-        setTimeout(() => setFocusedSectionId(null), 4000);
-      } else if (pageRefs.current[topicItem.pageNum] && scrollContainer) {
-        const containerRect = scrollContainer.getBoundingClientRect();
-        const pageRect = pageRefs.current[topicItem.pageNum].getBoundingClientRect();
-        const targetScrollTop = pageRect.top - containerRect.top + scrollContainer.scrollTop;
-        scrollContainer.scrollTo({
-          top: Math.max(0, targetScrollTop - 15),
-          behavior: "smooth",
-        });
-        if (retries < 3) {
+        if (el && scrollContainer) {
+          const containerRect = scrollContainer.getBoundingClientRect();
+          const elRect = el.getBoundingClientRect();
+          const targetScrollTop =
+            elRect.top - containerRect.top + scrollContainer.scrollTop;
+          scrollContainer.scrollTo({
+            top: Math.max(0, targetScrollTop - 25),
+            behavior: "smooth",
+          });
+        } else if (pageRefs.current[topicItem.pageNum] && scrollContainer) {
+          const containerRect = scrollContainer.getBoundingClientRect();
+          const pageRect =
+            pageRefs.current[topicItem.pageNum].getBoundingClientRect();
+          const targetScrollTop =
+            pageRect.top - containerRect.top + scrollContainer.scrollTop;
+          scrollContainer.scrollTo({
+            top: Math.max(0, targetScrollTop - 15),
+            behavior: "smooth",
+          });
+          if (retries < 3) {
+            setTimeout(() => doScroll(retries + 1), 120);
+          }
+        } else if (retries < 4) {
           setTimeout(() => doScroll(retries + 1), 120);
         }
-      } else if (retries < 4) {
-        setTimeout(() => doScroll(retries + 1), 120);
-      }
-    };
+      };
 
-    setTimeout(() => doScroll(0), 120);
-  };
+      setTimeout(() => doScroll(0), 120);
+    },
+    [activeTab]
+  );
 
-  // Sync selected page with initialPage
   useEffect(() => {
     if (isOpen && initialPage) {
       setSelectedPage(initialPage);
     }
   }, [isOpen, initialPage, documentId]);
 
-  // Auto-scroll to targeted section or initial page when opened
   useEffect(() => {
     if (isOpen && !loading && pages.length > 0) {
-      const clean = (str) => String(str || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const clean = (str) =>
+        String(str || "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "");
 
       const topicClean = clean(targetTopic);
       const sectionClean = clean(targetSection);
       const highlightClean = clean(highlightText);
 
-      // Extract section numbers if present (e.g. "3. Leave Policy" -> "3", "Section 4" -> "4")
       const extractSecNum = (str) => {
-        const m = String(str || "").match(/(?:§\s*|Section\s+|Article\s+)?(\d+)/i);
+        const m = String(str || "").match(
+          /(?:§\s*|Section\s+|Article\s+)?(\d+)/i
+        );
         return m ? m[1] : null;
       };
 
@@ -475,9 +259,7 @@ export default function PolicyHandbookModal({
 
       let matched = null;
 
-      // 1. Try to match on targetTopic first (highest priority)
       if (topicClean) {
-        // 1a. Exact or slug match on topic title
         matched = allTopics.find((t) => {
           const tClean = clean(t.title);
           return (
@@ -487,32 +269,36 @@ export default function PolicyHandbookModal({
           );
         });
 
-        // 1b. If topic specified a section number (e.g. "3. Leave Policy"), match section num
         if (!matched && topicSecNum) {
-          matched = allTopics.find((t) => !t.isBullet && String(t.num) === topicSecNum);
+          matched = allTopics.find(
+            (t) => !t.isBullet && String(t.num) === topicSecNum
+          );
         }
       }
 
-      // 2. Try to match on targetSection (if not already matched)
       if (!matched && sectionClean) {
-        // 2a. If section has a number (e.g. "4. Travel Policy" -> "4"), match that section
         if (sectionSecNum) {
-          matched = allTopics.find((t) => !t.isBullet && String(t.num) === sectionSecNum);
+          matched = allTopics.find(
+            (t) => !t.isBullet && String(t.num) === sectionSecNum
+          );
         }
-        // 2b. Match section title
         if (!matched) {
           matched = allTopics.find((t) => {
             const tClean = clean(t.title);
-            return tClean === sectionClean || (tClean.length >= 4 && sectionClean.includes(tClean));
+            return (
+              tClean === sectionClean ||
+              (tClean.length >= 4 && sectionClean.includes(tClean))
+            );
           });
         }
       }
 
-      // 3. Try highlightText
       if (!matched && highlightClean) {
         matched = allTopics.find((t) => {
           const tClean = clean(t.title);
-          return tClean.includes(highlightClean) || highlightClean.includes(tClean);
+          return (
+            tClean.includes(highlightClean) || highlightClean.includes(tClean)
+          );
         });
       }
 
@@ -521,15 +307,16 @@ export default function PolicyHandbookModal({
         return;
       }
 
-      // 4. Fallback: if initialPage specified, scroll directly to that page card
       if (initialPage && activeTab === "reader") {
         setSelectedPage(initialPage);
         setTimeout(() => {
           const scrollContainer = scrollContainerRef.current;
           if (pageRefs.current[initialPage] && scrollContainer) {
             const containerRect = scrollContainer.getBoundingClientRect();
-            const pageRect = pageRefs.current[initialPage].getBoundingClientRect();
-            const targetScrollTop = pageRect.top - containerRect.top + scrollContainer.scrollTop;
+            const pageRect =
+              pageRefs.current[initialPage].getBoundingClientRect();
+            const targetScrollTop =
+              pageRect.top - containerRect.top + scrollContainer.scrollTop;
             scrollContainer.scrollTo({
               top: Math.max(0, targetScrollTop - 20),
               behavior: "smooth",
@@ -538,9 +325,19 @@ export default function PolicyHandbookModal({
         }, 180);
       }
     }
-  }, [isOpen, loading, targetSection, targetTopic, highlightText, initialPage, allTopics]);
+  }, [
+    isOpen,
+    loading,
+    pages.length,
+    targetSection,
+    targetTopic,
+    highlightText,
+    initialPage,
+    allTopics,
+    activeTab,
+    jumpToTopic,
+  ]);
 
-  // Filter & match counts
   const filteredMatches = useMemo(() => {
     if (!searchQuery.trim()) return {};
     const query = searchQuery.toLowerCase().trim();
@@ -550,8 +347,11 @@ export default function PolicyHandbookModal({
       const pageNum = p.page || p.page_number || 1;
       let count = 0;
 
-      // Format 1: Structured sections with bullets (default handbook)
-      if (Array.isArray(p.sections) && p.sections.length > 0 && typeof p.sections[0] === "object") {
+      if (
+        Array.isArray(p.sections) &&
+        p.sections.length > 0 &&
+        typeof p.sections[0] === "object"
+      ) {
         p.sections.forEach((sec) => {
           if (sec.title && sec.title.toLowerCase().includes(query)) count++;
           if (sec.intro && sec.intro.toLowerCase().includes(query)) count++;
@@ -560,20 +360,28 @@ export default function PolicyHandbookModal({
           });
         });
       } else {
-        // Format 2: Uploaded document (chunks or raw content)
         if (p.title && p.title.toLowerCase().includes(query)) count++;
         if (Array.isArray(p.sections)) {
           p.sections.forEach((s) => {
-            if (typeof s === "string" && s.toLowerCase().includes(query)) count++;
+            if (typeof s === "string" && s.toLowerCase().includes(query))
+              count++;
           });
         }
         if (Array.isArray(p.chunks)) {
           p.chunks.forEach((chk) => {
-            if (chk.content && chk.content.toLowerCase().includes(query)) count++;
-            if (chk.section && chk.section.toLowerCase().includes(query)) count++;
+            if (chk.content && chk.content.toLowerCase().includes(query))
+              count++;
+            if (chk.section && chk.section.toLowerCase().includes(query))
+              count++;
           });
         } else if (p.content && p.content.toLowerCase().includes(query)) {
-          const occ = (p.content.toLowerCase().match(new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) || []).length;
+          const occ = (
+            p.content
+              .toLowerCase()
+              .match(
+                new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")
+              ) || []
+          ).length;
           count += occ;
         }
       }
@@ -594,7 +402,8 @@ export default function PolicyHandbookModal({
       if (el && scrollContainer) {
         const containerRect = scrollContainer.getBoundingClientRect();
         const pageRect = el.getBoundingClientRect();
-        const targetScrollTop = pageRect.top - containerRect.top + scrollContainer.scrollTop;
+        const targetScrollTop =
+          pageRect.top - containerRect.top + scrollContainer.scrollTop;
         scrollContainer.scrollTo({
           top: Math.max(0, targetScrollTop - 20),
           behavior: "smooth",
@@ -608,18 +417,20 @@ export default function PolicyHandbookModal({
     }
   };
 
-  // Helper to highlight matching text only when user explicitly searches in the reader search box
   const highlightTextContent = (text) => {
     if (!text) return "";
     const activeQuery = searchQuery.trim();
-    if (!activeQuery) return text; // Clean, natural reading when browsing or jumping to pages
+    if (!activeQuery) return text;
 
     const pattern = activeQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const parts = String(text).split(new RegExp(`(${pattern})`, "gi"));
     return parts.map((part, i) => {
       const isMatch = part.toLowerCase() === activeQuery.toLowerCase();
       return isMatch ? (
-        <mark key={i} className="bg-amber-200 text-amber-950 font-semibold px-0.5 rounded shadow-2xs">
+        <mark
+          key={i}
+          className="bg-amber-200 text-amber-950 font-semibold px-0.5 rounded shadow-2xs"
+        >
           {part}
         </mark>
       ) : (
@@ -628,23 +439,12 @@ export default function PolicyHandbookModal({
     });
   };
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setSearchQuery("");
-    setFocusedSectionId(null);
-    if (onClose) onClose();
-  };
+    onClose?.();
+  }, [onClose]);
 
-  // Close smoothly on Escape key press
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        handleClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  useEscapeKey(isOpen, handleClose);
 
   if (!isOpen) return null;
 
@@ -667,7 +467,9 @@ export default function PolicyHandbookModal({
         {/* Top Header */}
         <div
           className={`flex items-center justify-between px-4 sm:px-6 py-3 border-b transition-colors duration-300 ${
-            isDark ? "border-zinc-800 bg-zinc-900 text-white" : "border-slate-200 bg-slate-50/90 text-slate-900"
+            isDark
+              ? "border-zinc-800 bg-zinc-900 text-white"
+              : "border-slate-200 bg-slate-50/90 text-slate-900"
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -688,10 +490,18 @@ export default function PolicyHandbookModal({
                       : "bg-indigo-50 text-indigo-700 border-indigo-200/70"
                   }`}
                 >
-                  {isDefault ? "Verified PDF • 5 Pages" : `Document Handbook • ${pages.length} ${pages.length === 1 ? "Page" : "Pages"}`}
+                  {isDefault
+                    ? "Verified PDF • 5 Pages"
+                    : `Document Handbook • ${pages.length} ${
+                        pages.length === 1 ? "Page" : "Pages"
+                      }`}
                 </span>
               </h2>
-              <p className={`text-xs hidden sm:block ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+              <p
+                className={`text-xs hidden sm:block ${
+                  isDark ? "text-zinc-400" : "text-slate-500"
+                }`}
+              >
                 {isDefault
                   ? "Search, browse, or view the complete official PDF documentation"
                   : `Browse and search verified contents from ${documentName}`}
@@ -699,14 +509,13 @@ export default function PolicyHandbookModal({
             </div>
           </div>
 
-          {/* Header Action Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-2">
             {!isDefault && (
               <button
                 type="button"
                 onClick={() => {
                   handleClose();
-                  window.dispatchEvent(new CustomEvent("open-document-upload"));
+                  window.dispatchEvent(new CustomEvent(APP_EVENTS.OPEN_UPLOAD));
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors border shadow-2xs cursor-pointer ${
                   isDark
@@ -737,7 +546,7 @@ export default function PolicyHandbookModal({
                 </a>
                 <a
                   href={pdfUrl}
-                  download="WorkPilot_Company_Policy.pdf"
+                  download={DEFAULT_POLICY_DOC.documentName}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                     isDark
                       ? "text-zinc-300 hover:text-white hover:bg-zinc-800"
@@ -770,11 +579,12 @@ export default function PolicyHandbookModal({
             isDark ? "border-zinc-800 bg-zinc-950" : "border-slate-100 bg-white"
           }`}
         >
-          {/* Mode Switcher */}
           {isDefault ? (
             <div
               className={`inline-flex p-0.5 rounded-lg border text-xs font-medium shrink-0 self-start md:self-auto ${
-                isDark ? "bg-zinc-900 border-zinc-800" : "bg-slate-100 border-slate-200"
+                isDark
+                  ? "bg-zinc-900 border-zinc-800"
+                  : "bg-slate-100 border-slate-200"
               }`}
             >
               <button
@@ -821,7 +631,6 @@ export default function PolicyHandbookModal({
             </div>
           )}
 
-          {/* Search Box (in reader mode) */}
           {activeTab === "reader" && (
             <div className="relative flex-1 max-w-md">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -847,14 +656,18 @@ export default function PolicyHandbookModal({
             </div>
           )}
 
-          {/* Quick Page Jump Pills */}
           <div className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0">
-            <span className={`text-xs mr-1 font-medium hidden lg:inline ${isDark ? "text-zinc-400" : "text-slate-400"}`}>
+            <span
+              className={`text-xs mr-1 font-medium hidden lg:inline ${
+                isDark ? "text-zinc-400" : "text-slate-400"
+              }`}
+            >
               Pages:
             </span>
             {pages.map((p, idx) => {
               const pageNum = p.page || p.page_number || idx + 1;
-              const matchCount = activeTab === "reader" ? filteredMatches[pageNum] : null;
+              const matchCount =
+                activeTab === "reader" ? filteredMatches[pageNum] : null;
               const isSelected = selectedPage === pageNum;
               return (
                 <button
@@ -886,7 +699,9 @@ export default function PolicyHandbookModal({
         {activeTab === "reader" && allTopics.length > 0 && (
           <div
             className={`flex items-center gap-2 overflow-x-auto px-4 sm:px-6 py-1.5 border-b text-xs shrink-0 ${
-              isDark ? "bg-zinc-950 border-zinc-800" : "bg-slate-100/80 border-slate-200"
+              isDark
+                ? "bg-zinc-950 border-zinc-800"
+                : "bg-slate-100/80 border-slate-200"
             }`}
           >
             <span
@@ -937,7 +752,7 @@ export default function PolicyHandbookModal({
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-indigo-600" />
                   <span className="font-bold text-slate-800">
-                    WorkPilot_Company_Policy.pdf
+                    {DEFAULT_POLICY_DOC.documentName}
                   </span>
                   <span className="text-slate-400">•</span>
                   <span className="font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded">
@@ -945,7 +760,6 @@ export default function PolicyHandbookModal({
                   </span>
                 </div>
 
-                {/* Topics on this page */}
                 <div className="flex items-center gap-1.5 overflow-x-auto">
                   <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:inline">
                     Topics on Page {selectedPage}:
@@ -996,7 +810,8 @@ export default function PolicyHandbookModal({
                         Viewing Policy PDF (Page {selectedPage})
                       </p>
                       <p className="text-xs text-slate-500 mb-3">
-                        If your browser does not render inline PDFs, click below to open it:
+                        If your browser does not render inline PDFs, click below
+                        to open it:
                       </p>
                       <a
                         href={`${pdfUrl}#page=${selectedPage}`}
@@ -1004,7 +819,8 @@ export default function PolicyHandbookModal({
                         rel="noopener noreferrer"
                         className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-xs rounded-lg inline-flex items-center gap-2 shadow-xs transition"
                       >
-                        <ExternalLink className="w-4 h-4" /> Open Full PDF in New Tab
+                        <ExternalLink className="w-4 h-4" /> Open Full PDF in New
+                        Tab
                       </a>
                     </div>
                   </iframe>
@@ -1019,7 +835,8 @@ export default function PolicyHandbookModal({
           ) : (
             <div className="max-w-3xl mx-auto space-y-6">
               {pages.map((pageData, pIdx) => {
-                const pageNum = pageData.page || pageData.page_number || pIdx + 1;
+                const pageNum =
+                  pageData.page || pageData.page_number || pIdx + 1;
                 const isDefaultFormat =
                   Array.isArray(pageData.sections) &&
                   pageData.sections.length > 0 &&
@@ -1041,7 +858,11 @@ export default function PolicyHandbookModal({
                     }`}
                   >
                     {/* Page Card Header */}
-                    <div className={`flex items-center justify-between pb-3 mb-4 border-b ${isDark ? "border-zinc-800" : "border-slate-100"}`}>
+                    <div
+                      className={`flex items-center justify-between pb-3 mb-4 border-b ${
+                        isDark ? "border-zinc-800" : "border-slate-100"
+                      }`}
+                    >
                       <div className="flex items-center gap-2">
                         <span
                           className={`w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center border ${
@@ -1052,7 +873,11 @@ export default function PolicyHandbookModal({
                         >
                           {pageNum}
                         </span>
-                        <span className={`text-xs font-semibold tracking-wider uppercase ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                        <span
+                          className={`text-xs font-semibold tracking-wider uppercase ${
+                            isDark ? "text-zinc-400" : "text-slate-500"
+                          }`}
+                        >
                           {documentName} • Page {pageNum} of {pages.length}
                         </span>
                       </div>
@@ -1076,24 +901,23 @@ export default function PolicyHandbookModal({
                           </button>
                         )}
                         {filteredMatches[pageNum] && (
-                          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
-                            isDark
-                              ? "text-amber-300 bg-amber-950/60 border-amber-800/60"
-                              : "text-amber-800 bg-amber-50 border-amber-200"
-                          }`}>
+                          <span
+                            className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                              isDark
+                                ? "text-amber-300 bg-amber-950/60 border-amber-800/60"
+                                : "text-amber-800 bg-amber-50 border-amber-200"
+                            }`}
+                          >
                             {filteredMatches[pageNum]} match(es)
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Format A: Structured bullets (Default Handbook) */}
                     {isDefaultFormat ? (
                       <div className="space-y-6">
                         {pageData.sections.map((sec) => {
                           const secId = `section-num-${sec.num}`;
-                          const isTarget = focusedSectionId === secId;
-
                           return (
                             <div
                               key={sec.num}
@@ -1106,8 +930,14 @@ export default function PolicyHandbookModal({
                               }`}
                             >
                               <div className="flex items-start justify-between gap-3 mb-2">
-                                <h3 className={`text-sm sm:text-base font-bold flex items-center gap-1.5 flex-wrap ${isDark ? "text-white" : "text-slate-900"}`}>
-                                  <span className="text-indigo-500 font-extrabold">§ {sec.num}.</span>
+                                <h3
+                                  className={`text-sm sm:text-base font-bold flex items-center gap-1.5 flex-wrap ${
+                                    isDark ? "text-white" : "text-slate-900"
+                                  }`}
+                                >
+                                  <span className="text-indigo-500 font-extrabold">
+                                    § {sec.num}.
+                                  </span>
                                   <span>{highlightTextContent(sec.title)}</span>
                                 </h3>
 
@@ -1144,11 +974,13 @@ export default function PolicyHandbookModal({
                               </div>
 
                               {sec.intro && (
-                                <p className={`text-xs sm:text-sm italic p-2.5 rounded-lg border mb-3 ${
-                                  isDark
-                                    ? "bg-zinc-900/90 text-zinc-300 border-zinc-800"
-                                    : "bg-slate-50/80 text-slate-600 border-slate-200/60"
-                                }`}>
+                                <p
+                                  className={`text-xs sm:text-sm italic p-2.5 rounded-lg border mb-3 ${
+                                    isDark
+                                      ? "bg-zinc-900/90 text-zinc-300 border-zinc-800"
+                                      : "bg-slate-50/80 text-slate-600 border-slate-200/60"
+                                  }`}
+                                >
                                   {highlightTextContent(sec.intro)}
                                 </p>
                               )}
@@ -1158,21 +990,29 @@ export default function PolicyHandbookModal({
                                   const bulletId = `section-${sec.num}-bullet-${idx}`;
                                   const hasColon = b.includes(":");
                                   if (hasColon) {
-                                    const [label, val] = b.split(":", 1);
+                                    const [label] = b.split(":", 1);
                                     const rest = b.substring(label.length + 1);
                                     return (
                                       <li
                                         key={idx}
                                         id={bulletId}
                                         className={`text-xs sm:text-sm leading-relaxed flex items-start gap-2 rounded-lg p-1 ${
-                                          isDark ? "text-zinc-200" : "text-slate-700"
+                                          isDark
+                                            ? "text-zinc-200"
+                                            : "text-slate-700"
                                         }`}
                                       >
                                         <span className="text-indigo-500 font-bold mt-0.5 shrink-0">
                                           •
                                         </span>
                                         <div className="flex-1">
-                                          <strong className={`font-semibold ${isDark ? "text-white" : "text-slate-900"}`}>
+                                          <strong
+                                            className={`font-semibold ${
+                                              isDark
+                                                ? "text-white"
+                                                : "text-slate-900"
+                                            }`}
+                                          >
                                             {highlightTextContent(label.trim())}:
                                           </strong>{" "}
                                           {highlightTextContent(rest.trim())}
@@ -1185,13 +1025,17 @@ export default function PolicyHandbookModal({
                                       key={idx}
                                       id={bulletId}
                                       className={`text-xs sm:text-sm leading-relaxed flex items-start gap-2 rounded-lg p-1 ${
-                                        isDark ? "text-zinc-200" : "text-slate-700"
+                                        isDark
+                                          ? "text-zinc-200"
+                                          : "text-slate-700"
                                       }`}
                                     >
                                       <span className="text-indigo-500 font-bold mt-0.5 shrink-0">
                                         •
                                       </span>
-                                      <div className="flex-1">{highlightTextContent(b.trim())}</div>
+                                      <div className="flex-1">
+                                        {highlightTextContent(b.trim())}
+                                      </div>
                                     </li>
                                   );
                                 })}
@@ -1201,25 +1045,37 @@ export default function PolicyHandbookModal({
                         })}
                       </div>
                     ) : (
-                      /* Format B: Uploaded document page rendered in structured format */
                       <div className="space-y-4">
-                        {pageData.title && pageData.title !== `Page ${pageNum}` && (
-                          <div className={`font-bold text-sm sm:text-base border-b pb-2 mb-2 flex items-center gap-2 ${
-                            isDark ? "text-white border-zinc-800" : "text-slate-900 border-slate-100"
-                          }`}>
-                            <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block" />
-                            <span>{highlightTextContent(pageData.title)}</span>
-                          </div>
-                        )}
+                        {pageData.title &&
+                          pageData.title !== `Page ${pageNum}` && (
+                            <div
+                              className={`font-bold text-sm sm:text-base border-b pb-2 mb-2 flex items-center gap-2 ${
+                                isDark
+                                  ? "text-white border-zinc-800"
+                                  : "text-slate-900 border-slate-100"
+                              }`}
+                            >
+                              <span className="w-2 h-2 rounded-full bg-indigo-500 inline-block" />
+                              <span>{highlightTextContent(pageData.title)}</span>
+                            </div>
+                          )}
                         <div className="space-y-2.5">
                           {(() => {
                             const pageText =
                               pageData.content ||
-                              (pageData.chunks ? pageData.chunks.map((c) => c.content).join("\n\n") : "");
+                              (pageData.chunks
+                                ? pageData.chunks
+                                    .map((c) => c.content)
+                                    .join("\n\n")
+                                : "");
 
                             if (!pageText.trim()) {
                               return (
-                                <p className={`text-xs sm:text-sm italic ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
+                                <p
+                                  className={`text-xs sm:text-sm italic ${
+                                    isDark ? "text-zinc-500" : "text-slate-500"
+                                  }`}
+                                >
                                   No textual content available on this page.
                                 </p>
                               );
@@ -1229,7 +1085,9 @@ export default function PolicyHandbookModal({
                               docFileType === "md" ||
                               docFileType === "markdown" ||
                               documentName.toLowerCase().endsWith(".md") ||
-                              documentName.toLowerCase().endsWith(".markdown") ||
+                              documentName
+                                .toLowerCase()
+                                .endsWith(".markdown") ||
                               pageText.includes("# ") ||
                               pageText.includes("```");
 
@@ -1240,7 +1098,13 @@ export default function PolicyHandbookModal({
                               }
                               if (Array.isArray(content)) {
                                 return content.map((c, i) =>
-                                  typeof c === "string" ? <span key={i}>{highlightTextContent(c)}</span> : c
+                                  typeof c === "string" ? (
+                                    <span key={i}>
+                                      {highlightTextContent(c)}
+                                    </span>
+                                  ) : (
+                                    c
+                                  )
                                 );
                               }
                               return content;
@@ -1248,65 +1112,108 @@ export default function PolicyHandbookModal({
 
                             if (isMarkdownDoc) {
                               return (
-                                <div className={`leading-relaxed space-y-3 ${isDark ? "text-zinc-200" : "text-slate-800"}`}>
+                                <div
+                                  className={`leading-relaxed space-y-3 ${
+                                    isDark ? "text-zinc-200" : "text-slate-800"
+                                  }`}
+                                >
                                   <ReactMarkdown
                                     components={{
                                       h1: ({ children }) => {
                                         const text = String(children);
-                                        const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                                        const slug = text
+                                          .toLowerCase()
+                                          .replace(/[^a-z0-9]+/g, "-");
                                         return (
-                                          <h2 id={`heading-${slug}`} className={`text-base sm:text-lg font-bold border-b pb-2 mt-4 mb-3 flex items-center gap-2 ${
-                                            isDark ? "text-white border-zinc-800" : "text-slate-900 border-slate-200"
-                                          }`}>
+                                          <h2
+                                            id={`heading-${slug}`}
+                                            className={`text-base sm:text-lg font-bold border-b pb-2 mt-4 mb-3 flex items-center gap-2 ${
+                                              isDark
+                                                ? "text-white border-zinc-800"
+                                                : "text-slate-900 border-slate-200"
+                                            }`}
+                                          >
                                             <span className="w-1.5 h-4 bg-indigo-600 rounded-full inline-block shrink-0" />
-                                            <span>{renderHighlighted(children)}</span>
+                                            <span>
+                                              {renderHighlighted(children)}
+                                            </span>
                                           </h2>
                                         );
                                       },
                                       h2: ({ children }) => {
                                         const text = String(children);
-                                        const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                                        const slug = text
+                                          .toLowerCase()
+                                          .replace(/[^a-z0-9]+/g, "-");
                                         return (
-                                          <h3 id={`heading-${slug}`} className={`text-sm sm:text-base font-bold border-b pb-1.5 mt-4 mb-2 flex items-center gap-2 ${
-                                            isDark ? "text-white border-zinc-800" : "text-slate-900 border-slate-100"
-                                          }`}>
+                                          <h3
+                                            id={`heading-${slug}`}
+                                            className={`text-sm sm:text-base font-bold border-b pb-1.5 mt-4 mb-2 flex items-center gap-2 ${
+                                              isDark
+                                                ? "text-white border-zinc-800"
+                                                : "text-slate-900 border-slate-100"
+                                            }`}
+                                          >
                                             <span className="w-1.5 h-3.5 bg-indigo-500 rounded-full inline-block shrink-0" />
-                                            <span>{renderHighlighted(children)}</span>
+                                            <span>
+                                              {renderHighlighted(children)}
+                                            </span>
                                           </h3>
                                         );
                                       },
                                       h3: ({ children }) => {
                                         const text = String(children);
-                                        const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+                                        const slug = text
+                                          .toLowerCase()
+                                          .replace(/[^a-z0-9]+/g, "-");
                                         return (
-                                          <h4 id={`heading-${slug}`} className={`text-xs sm:text-sm font-semibold mt-3 mb-1.5 flex items-center gap-1.5 ${
-                                            isDark ? "text-zinc-200" : "text-slate-800"
-                                          }`}>
+                                          <h4
+                                            id={`heading-${slug}`}
+                                            className={`text-xs sm:text-sm font-semibold mt-3 mb-1.5 flex items-center gap-1.5 ${
+                                              isDark
+                                                ? "text-zinc-200"
+                                                : "text-slate-800"
+                                            }`}
+                                          >
                                             <span className="w-1 h-2.5 bg-indigo-400 rounded-full inline-block shrink-0" />
-                                            <span>{renderHighlighted(children)}</span>
+                                            <span>
+                                              {renderHighlighted(children)}
+                                            </span>
                                           </h4>
                                         );
                                       },
                                       code: ({ inline, children }) => {
                                         if (inline) {
                                           return (
-                                            <code className={`px-1.5 py-0.5 rounded font-mono text-xs border ${
-                                              isDark
-                                                ? "bg-zinc-950 text-indigo-300 border-zinc-800"
-                                                : "bg-slate-100 text-indigo-700 border-slate-200"
-                                            }`}>
+                                            <code
+                                              className={`px-1.5 py-0.5 rounded font-mono text-xs border ${
+                                                isDark
+                                                  ? "bg-zinc-950 text-indigo-300 border-zinc-800"
+                                                  : "bg-slate-100 text-indigo-700 border-slate-200"
+                                              }`}
+                                            >
                                               {children}
                                             </code>
                                           );
                                         }
                                         return (
-                                          <div className={`my-3 rounded-lg overflow-hidden border shadow-xs ${
-                                            isDark ? "border-zinc-800 bg-zinc-950" : "border-slate-700 bg-slate-900"
-                                          }`}>
-                                            <div className={`px-3 py-1 border-b text-[11px] font-mono flex items-center justify-between ${
-                                              isDark ? "bg-zinc-900 border-zinc-800 text-zinc-400" : "bg-slate-800 border-slate-700 text-slate-400"
-                                            }`}>
-                                              <span>Code / Structured Content</span>
+                                          <div
+                                            className={`my-3 rounded-lg overflow-hidden border shadow-xs ${
+                                              isDark
+                                                ? "border-zinc-800 bg-zinc-950"
+                                                : "border-slate-700 bg-slate-900"
+                                            }`}
+                                          >
+                                            <div
+                                              className={`px-3 py-1 border-b text-[11px] font-mono flex items-center justify-between ${
+                                                isDark
+                                                  ? "bg-zinc-900 border-zinc-800 text-zinc-400"
+                                                  : "bg-slate-800 border-slate-700 text-slate-400"
+                                              }`}
+                                            >
+                                              <span>
+                                                Code / Structured Content
+                                              </span>
                                             </div>
                                             <pre className="p-3.5 text-xs text-slate-100 font-mono overflow-x-auto leading-relaxed">
                                               <code>{children}</code>
@@ -1315,49 +1222,121 @@ export default function PolicyHandbookModal({
                                         );
                                       },
                                       table: ({ children }) => (
-                                        <div className={`overflow-x-auto my-3 rounded-lg border shadow-2xs ${
-                                          isDark ? "border-zinc-800 bg-zinc-900" : "border-slate-200 bg-white"
-                                        }`}>
-                                          <table className={`w-full text-xs text-left border-collapse ${
-                                            isDark ? "text-zinc-200" : "text-slate-700"
-                                          }`}>{children}</table>
+                                        <div
+                                          className={`overflow-x-auto my-3 rounded-lg border shadow-2xs ${
+                                            isDark
+                                              ? "border-zinc-800 bg-zinc-900"
+                                              : "border-slate-200 bg-white"
+                                          }`}
+                                        >
+                                          <table
+                                            className={`w-full text-xs text-left border-collapse ${
+                                              isDark
+                                                ? "text-zinc-200"
+                                                : "text-slate-700"
+                                            }`}
+                                          >
+                                            {children}
+                                          </table>
                                         </div>
                                       ),
                                       thead: ({ children }) => (
-                                        <thead className={`font-semibold border-b ${
-                                          isDark ? "bg-zinc-850 text-white border-zinc-700" : "bg-slate-100 text-slate-900 border-slate-200"
-                                        }`}>{children}</thead>
+                                        <thead
+                                          className={`font-semibold border-b ${
+                                            isDark
+                                              ? "bg-zinc-850 text-white border-zinc-700"
+                                              : "bg-slate-100 text-slate-900 border-slate-200"
+                                          }`}
+                                        >
+                                          {children}
+                                        </thead>
                                       ),
                                       th: ({ children }) => (
-                                        <th className={`px-3 py-2 border-r last:border-r-0 font-semibold ${
-                                          isDark ? "border-zinc-700" : "border-slate-200"
-                                        }`}>{children}</th>
+                                        <th
+                                          className={`px-3 py-2 border-r last:border-r-0 font-semibold ${
+                                            isDark
+                                              ? "border-zinc-700"
+                                              : "border-slate-200"
+                                          }`}
+                                        >
+                                          {children}
+                                        </th>
                                       ),
                                       td: ({ children }) => (
-                                        <td className={`px-3 py-2 border-b border-r last:border-r-0 ${
-                                          isDark ? "border-zinc-800 bg-zinc-900 text-zinc-200" : "border-slate-200 bg-white text-slate-700"
-                                        }`}>{children}</td>
+                                        <td
+                                          className={`px-3 py-2 border-b border-r last:border-r-0 ${
+                                            isDark
+                                              ? "border-zinc-800 bg-zinc-900 text-zinc-200"
+                                              : "border-slate-200 bg-white text-slate-700"
+                                          }`}
+                                        >
+                                          {children}
+                                        </td>
                                       ),
-                                      ul: ({ children }) => <ul className={`space-y-1.5 my-2 pl-4 list-disc marker:text-indigo-500 text-xs sm:text-sm ${
-                                        isDark ? "text-zinc-200" : "text-slate-700"
-                                      }`}>{children}</ul>,
-                                      ol: ({ children }) => <ol className={`space-y-1.5 my-2 pl-4 list-decimal marker:text-indigo-600 font-medium text-xs sm:text-sm ${
-                                        isDark ? "text-zinc-200" : "text-slate-700"
-                                      }`}>{children}</ol>,
-                                      li: ({ children }) => <li className="leading-relaxed">{renderHighlighted(children)}</li>,
-                                      p: ({ children }) => <p className={`text-xs sm:text-sm leading-relaxed my-2 ${
-                                        isDark ? "text-zinc-200" : "text-slate-800"
-                                      }`}>{renderHighlighted(children)}</p>,
+                                      ul: ({ children }) => (
+                                        <ul
+                                          className={`space-y-1.5 my-2 pl-4 list-disc marker:text-indigo-500 text-xs sm:text-sm ${
+                                            isDark
+                                              ? "text-zinc-200"
+                                              : "text-slate-700"
+                                          }`}
+                                        >
+                                          {children}
+                                        </ul>
+                                      ),
+                                      ol: ({ children }) => (
+                                        <ol
+                                          className={`space-y-1.5 my-2 pl-4 list-decimal marker:text-indigo-600 font-medium text-xs sm:text-sm ${
+                                            isDark
+                                              ? "text-zinc-200"
+                                              : "text-slate-700"
+                                          }`}
+                                        >
+                                          {children}
+                                        </ol>
+                                      ),
+                                      li: ({ children }) => (
+                                        <li className="leading-relaxed">
+                                          {renderHighlighted(children)}
+                                        </li>
+                                      ),
+                                      p: ({ children }) => (
+                                        <p
+                                          className={`text-xs sm:text-sm leading-relaxed my-2 ${
+                                            isDark
+                                              ? "text-zinc-200"
+                                              : "text-slate-800"
+                                          }`}
+                                        >
+                                          {renderHighlighted(children)}
+                                        </p>
+                                      ),
                                       blockquote: ({ children }) => (
-                                        <blockquote className={`border-l-4 border-indigo-400 pl-3.5 py-1.5 my-2 text-xs sm:text-sm italic rounded-r ${
-                                          isDark ? "bg-indigo-950/40 text-zinc-200" : "bg-indigo-50/40 text-slate-700"
-                                        }`}>
+                                        <blockquote
+                                          className={`border-l-4 border-indigo-400 pl-3.5 py-1.5 my-2 text-xs sm:text-sm italic rounded-r ${
+                                            isDark
+                                              ? "bg-indigo-950/40 text-zinc-200"
+                                              : "bg-indigo-50/40 text-slate-700"
+                                          }`}
+                                        >
                                           {children}
                                         </blockquote>
                                       ),
-                                      hr: () => <hr className={`my-4 ${isDark ? "border-zinc-800" : "border-slate-200"}`} />,
+                                      hr: () => (
+                                        <hr
+                                          className={`my-4 ${
+                                            isDark
+                                              ? "border-zinc-800"
+                                              : "border-slate-200"
+                                          }`}
+                                        />
+                                      ),
                                       img: ({ src, alt }) => (
-                                        <ImageWithLightbox src={src} alt={alt} isDark={isDark} />
+                                        <ImageWithLightbox
+                                          src={src}
+                                          alt={alt}
+                                          isDark={isDark}
+                                        />
                                       ),
                                     }}
                                   >
@@ -1388,11 +1367,15 @@ export default function PolicyHandbookModal({
                                     key={bIdx}
                                     id={blockId}
                                     className={`font-bold text-xs sm:text-sm pt-2.5 pb-1.5 border-b flex items-center gap-2 my-2 ${
-                                      isDark ? "text-white border-zinc-800" : "text-slate-900 border-slate-100"
+                                      isDark
+                                        ? "text-white border-zinc-800"
+                                        : "text-slate-900 border-slate-100"
                                     }`}
                                   >
                                     <span className="w-1.5 h-3.5 bg-indigo-600 rounded-full inline-block shrink-0" />
-                                    <span>{highlightTextContent(block.text)}</span>
+                                    <span>
+                                      {highlightTextContent(block.text)}
+                                    </span>
                                   </h4>
                                 );
                               }
@@ -1403,10 +1386,14 @@ export default function PolicyHandbookModal({
                                     key={bIdx}
                                     id={blockId}
                                     className={`flex items-start gap-2 text-xs sm:text-sm leading-relaxed p-1 ${
-                                      isDark ? "text-zinc-200" : "text-slate-700"
+                                      isDark
+                                        ? "text-zinc-200"
+                                        : "text-slate-700"
                                     }`}
                                   >
-                                    <span className="text-indigo-600 font-bold shrink-0 mt-0.5 select-none">•</span>
+                                    <span className="text-indigo-600 font-bold shrink-0 mt-0.5 select-none">
+                                      •
+                                    </span>
                                     <div className="flex-1 leading-relaxed">
                                       {highlightTextContent(block.text)}
                                     </div>
@@ -1426,11 +1413,24 @@ export default function PolicyHandbookModal({
                                     }`}
                                   >
                                     <div className="flex items-center gap-2 mb-2 pb-2 border-b border-indigo-200/40">
-                                      <div className={`p-1 rounded-md ${isDark ? "bg-indigo-950 text-indigo-400" : "bg-indigo-100 text-indigo-700"}`}>
+                                      <div
+                                        className={`p-1 rounded-md ${
+                                          isDark
+                                            ? "bg-indigo-950 text-indigo-400"
+                                            : "bg-indigo-100 text-indigo-700"
+                                        }`}
+                                      >
                                         <ImageIcon className="w-3.5 h-3.5" />
                                       </div>
-                                      <span className={`text-[11px] font-semibold uppercase tracking-wider ${isDark ? "text-indigo-300" : "text-indigo-800"}`}>
-                                        Extracted from Embedded Image / Diagram (OCR)
+                                      <span
+                                        className={`text-[11px] font-semibold uppercase tracking-wider ${
+                                          isDark
+                                            ? "text-indigo-300"
+                                            : "text-indigo-800"
+                                        }`}
+                                      >
+                                        Extracted from Embedded Image / Diagram
+                                        (OCR)
                                       </span>
                                     </div>
                                     <div className="text-xs sm:text-sm font-mono whitespace-pre-wrap leading-relaxed opacity-95">
@@ -1464,14 +1464,22 @@ export default function PolicyHandbookModal({
         </div>
 
         {/* Footer info bar */}
-        <div className={`px-4 sm:px-6 py-2.5 border-t flex items-center justify-between text-xs ${
-          isDark ? "bg-zinc-900 border-zinc-800 text-zinc-400" : "bg-slate-50 border-slate-200 text-slate-500"
-        }`}>
+        <div
+          className={`px-4 sm:px-6 py-2.5 border-t flex items-center justify-between text-xs ${
+            isDark
+              ? "bg-zinc-900 border-zinc-800 text-zinc-400"
+              : "bg-slate-50 border-slate-200 text-slate-500"
+          }`}
+        >
           <div className="flex items-center gap-1.5">
             <FileText className="w-3.5 h-3.5 text-slate-400" />
             <span>Document: {documentName}</span>
           </div>
-          <span className={`hidden sm:inline ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
+          <span
+            className={`hidden sm:inline ${
+              isDark ? "text-zinc-500" : "text-slate-400"
+            }`}
+          >
             Click any section or page pill above to navigate instantly
           </span>
         </div>

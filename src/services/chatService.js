@@ -1,4 +1,5 @@
-import api from "./api";
+import api, { STORAGE_TOKEN_KEY } from "./api";
+import { API_BASE_URL } from "../constants/config";
 
 export async function sendMessage(message, history = [], sessionId = null) {
   const payload = { message };
@@ -28,9 +29,11 @@ export async function getDocumentPages(documentId = null) {
 }
 
 export function getPolicyPdfUrl() {
-  const baseURL = api.defaults.baseURL || "http://localhost:8001/api/v1";
-  const token = localStorage.getItem("ai_assistant_auth_token");
-  return token ? `${baseURL}/chat/pdf?token=${encodeURIComponent(token)}` : `${baseURL}/chat/pdf`;
+  const baseURL = api.defaults.baseURL || API_BASE_URL;
+  const token = localStorage.getItem(STORAGE_TOKEN_KEY);
+  return token
+    ? `${baseURL}/chat/pdf?token=${encodeURIComponent(token)}`
+    : `${baseURL}/chat/pdf`;
 }
 
 export async function uploadDocument(file, onProgress = null) {
@@ -43,7 +46,9 @@ export async function uploadDocument(file, onProgress = null) {
     },
     onUploadProgress: (progressEvent) => {
       if (onProgress && progressEvent.total) {
-        const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+        const percent = Math.round(
+          (progressEvent.loaded * 100) / progressEvent.total
+        );
         onProgress(percent);
       }
     },
@@ -65,4 +70,3 @@ export async function deleteDocument(documentId) {
   const response = await api.delete(`/documents/${documentId}`);
   return response.data;
 }
-
