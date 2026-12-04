@@ -18,7 +18,7 @@ import CapabilityIcon from "../components/common/CapabilityIcon";
 import { PLATFORM_CAPABILITIES } from "../constants/capabilities";
 import { APP_EVENTS } from "../constants/config";
 import { useEscapeKey } from "../hooks/useEscapeKey";
-import { getPolicyPdfUrl } from "../services/chatService";
+import { getSampleDocumentUrl } from "../services/chatService";
 
 export default function Dashboard({
   currentUser,
@@ -29,7 +29,7 @@ export default function Dashboard({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef(null);
   const isDark = theme === "dark";
-  const pdfUrl = getPolicyPdfUrl();
+  const pdfUrl = getSampleDocumentUrl();
 
   useEscapeKey(showUserMenu, () => setShowUserMenu(false));
 
