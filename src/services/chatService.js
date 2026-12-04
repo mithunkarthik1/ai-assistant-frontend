@@ -20,7 +20,7 @@ export async function getPolicyPages() {
 }
 
 export async function getDocumentPages(documentId = null) {
-  if (!documentId || documentId === "00000000-0000-0000-0000-000000000002") {
+  if (!documentId) {
     return await getPolicyPages();
   }
   const response = await api.get(`/documents/${documentId}/pages`);
