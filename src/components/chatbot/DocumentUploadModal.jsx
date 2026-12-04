@@ -16,88 +16,26 @@ import {
   Search,
   ChevronRight,
 } from "lucide-react";
-import { uploadDocument, getDocuments, deleteDocument } from "../../services/chatService";
-
-function formatDate(dateStr) {
-  if (!dateStr) return "—";
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "—";
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return "—";
-  }
-}
-
-function formatTime(dateStr) {
-  if (!dateStr) return "";
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return "";
-  }
-}
-
-function formatFullDateTime(dateStr) {
-  if (!dateStr) return "";
-  try {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "";
-    return `${d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    })} at ${d.toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    })}`;
-  } catch {
-    return "";
-  }
-}
-
-function getFileTypeConfig(fileName, fileType, isDark = false) {
-  const ext = (fileType || fileName?.split(".").pop() || "pdf").toLowerCase();
-  switch (ext) {
-    case "pdf":
-      return {
-        badgeClass: isDark ? "bg-rose-950/40 text-rose-300 border-rose-800/60" : "bg-rose-50 text-rose-700 border-rose-200/70",
-        iconClass: isDark ? "text-rose-400 bg-rose-950/30 border-rose-900/50" : "text-rose-600 bg-rose-50/80 border-rose-100",
-        label: "PDF",
-      };
-    case "docx":
-    case "doc":
-      return {
-        badgeClass: isDark ? "bg-blue-950/40 text-blue-300 border-blue-800/60" : "bg-blue-50 text-blue-700 border-blue-200/70",
-        iconClass: isDark ? "text-blue-400 bg-blue-950/30 border-blue-900/50" : "text-blue-600 bg-blue-50/80 border-blue-100",
-        label: "DOCX",
-      };
-    case "txt":
-    case "md":
-      return {
-        badgeClass: isDark ? "bg-amber-950/40 text-amber-300 border-amber-800/60" : "bg-amber-50 text-amber-700 border-amber-200/70",
-        iconClass: isDark ? "text-amber-400 bg-amber-950/30 border-amber-900/50" : "text-amber-600 bg-amber-50/80 border-amber-100",
-        label: ext.toUpperCase(),
-      };
-    default:
-      return {
-        badgeClass: isDark ? "bg-slate-800 text-slate-300 border-slate-700" : "bg-slate-100 text-slate-700 border-slate-200",
-        iconClass: isDark ? "text-slate-300 bg-slate-800 border-slate-700" : "text-slate-600 bg-slate-50 border-slate-200",
-        label: ext.toUpperCase() || "DOC",
-      };
-  }
-}
+import {
+  APP_EVENTS,
+  DEFAULT_POLICY_DOC,
+  SUPPORTED_UPLOAD_EXTENSIONS,
+} from "../../constants/config";
+import { useEscapeKey } from "../../hooks/useEscapeKey";
+import {
+  uploadDocument,
+  getDocuments,
+  deleteDocument,
+} from "../../services/chatService";
+import { formatErrorMessage } from "../../services/authService";
+import { isDefaultPolicyDocument } from "../../utils/documentParser";
+import {
+  formatDate,
+  formatTime,
+  formatFullDateTime,
+  getFileTypeConfig,
+  getDocumentStatusBadgeClass,
+} from "../../utils/formatters";
 
 export default function DocumentUploadModal({
   isOpen,
@@ -117,6 +55,8 @@ export default function DocumentUploadModal({
   const [searchFilter, setSearchFilter] = useState("");
   const [uploadingFileName, setUploadingFileName] = useState("");
   const fileInputRef = useRef(null);
+
+  useEscapeKey(isOpen, () => onClose?.());
 
   const fetchDocs = async () => {
     setIsLoading(true);
@@ -154,19 +94,6 @@ export default function DocumentUploadModal({
     }
   }, [isOpen]);
 
-  // Close on Escape key
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        if (onClose) onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Filter documents based on searchFilter
   const filteredDocuments = useMemo(() => {
     if (!searchFilter.trim()) return documents;
     const query = searchFilter.toLowerCase().trim();
@@ -178,33 +105,24 @@ export default function DocumentUploadModal({
     );
   }, [documents, searchFilter]);
 
-  const totalSections = useMemo(() => {
-    return documents.reduce((sum, d) => sum + (d.chunk_count || 0), 0);
-  }, [documents]);
+  const totalSections = useMemo(
+    () => documents.reduce((sum, d) => sum + (d.chunk_count || 0), 0),
+    [documents]
+  );
 
   const handleViewDoc = (doc) => {
     if (!doc) return;
     const docInfo = {
       documentId: doc.document_id || doc.documentId,
       documentName: doc.file_name || doc.documentName || "Document",
-      isDefault:
-        Boolean(doc.is_default || doc.isDefault) ||
-        (doc.document_id || doc.documentId) === "00000000-0000-0000-0000-000000000002" ||
-        (doc.file_name || doc.documentName) === "WorkPilot_Company_Policy.pdf",
+      isDefault: isDefaultPolicyDocument(doc),
     };
 
-    // Close the upload modal first so the reader is front-and-center
-    if (onClose) {
-      onClose();
-    }
+    onClose?.();
+    onViewDocument?.(docInfo);
 
-    if (onViewDocument) {
-      onViewDocument(docInfo);
-    }
-
-    // Always dispatch global event as a failsafe so PolicyHandbookModal opens immediately
     window.dispatchEvent(
-      new CustomEvent("open-policy-handbook", {
+      new CustomEvent(APP_EVENTS.OPEN_HANDBOOK, {
         detail: {
           page: 1,
           docInfo,
@@ -233,10 +151,11 @@ export default function DocumentUploadModal({
   };
 
   const handleUpload = async (file) => {
-    const allowed = [".pdf", ".docx", ".txt", ".md"];
     const ext = "." + file.name.split(".").pop().toLowerCase();
-    if (!allowed.includes(ext)) {
-      setUploadError(`Unsupported file format. Please upload PDF, Word (DOCX), or Text (TXT/MD).`);
+    if (!SUPPORTED_UPLOAD_EXTENSIONS.includes(ext)) {
+      setUploadError(
+        "Unsupported file format. Please upload PDF, Word (DOCX), or Text (TXT/MD)."
+      );
       return;
     }
 
@@ -253,66 +172,36 @@ export default function DocumentUploadModal({
       setUploadProgress(100);
       setUploadResult(result);
       await fetchDocs();
-      if (onUploadSuccess) {
-        onUploadSuccess(result);
-      }
+      onUploadSuccess?.(result);
     } catch (err) {
-      let msg = "Upload failed. Please check the file and try again.";
-      const detail = err.response?.data?.detail;
-      if (typeof detail === "string") {
-        msg = detail;
-      } else if (Array.isArray(detail)) {
-        msg = detail
-          .map((d) => (typeof d === "object" ? d.msg || d.message || JSON.stringify(d) : String(d)))
-          .join(", ");
-      } else if (err.response?.data?.message) {
-        msg = String(err.response.data.message);
-      } else if (err.message) {
-        msg = err.message;
-      }
-      setUploadError(msg);
+      setUploadError(
+        formatErrorMessage(
+          err,
+          "Upload failed. Please check the file and try again."
+        )
+      );
     } finally {
       setIsUploading(false);
     }
   };
 
   const handleDelete = async (docId, fileName) => {
-    if (docId === "00000000-0000-0000-0000-000000000002") {
-      alert("The default company policy document is protected and cannot be deleted.");
+    if (docId === DEFAULT_POLICY_DOC.documentId) {
+      alert(
+        "The default company policy document is protected and cannot be deleted."
+      );
       return;
     }
-    if (!window.confirm(`Delete document "${fileName}" and purge its vectors?`)) return;
+    if (!window.confirm(`Delete document "${fileName}" and purge its vectors?`))
+      return;
     try {
       await deleteDocument(docId);
       setDocuments((prev) => prev.filter((d) => d.document_id !== docId));
     } catch (err) {
-      alert("Failed to delete document: " + (err.response?.data?.detail || err.message));
-    }
-  };
-
-  const getStatusBadge = (status) => {
-    switch (status?.toUpperCase()) {
-      case "READY":
-      case "INDEXED":
-        return isDark
-          ? "bg-emerald-950/40 text-emerald-300 border-emerald-800/60"
-          : "bg-emerald-50 text-emerald-700 border-emerald-200";
-      case "UPDATED":
-        return isDark
-          ? "bg-blue-950/40 text-blue-300 border-blue-800/60"
-          : "bg-blue-50 text-blue-700 border-blue-200";
-      case "PROCESSING":
-        return isDark
-          ? "bg-amber-950/40 text-amber-300 border-amber-800/60 animate-pulse"
-          : "bg-amber-50 text-amber-700 border-amber-200 animate-pulse";
-      case "FAILED":
-        return isDark
-          ? "bg-rose-950/40 text-rose-300 border-rose-800/60"
-          : "bg-rose-50 text-rose-700 border-rose-200";
-      default:
-        return isDark
-          ? "bg-slate-800 text-slate-300 border-slate-700"
-          : "bg-slate-100 text-slate-700 border-slate-200";
+      alert(
+        "Failed to delete document: " +
+          (err.response?.data?.detail || err.message)
+      );
     }
   };
 
@@ -337,7 +226,9 @@ export default function DocumentUploadModal({
         {/* Header */}
         <div
           className={`flex items-center justify-between px-6 py-4 border-b transition-colors duration-300 ${
-            isDark ? "bg-zinc-900 text-white border-zinc-800" : "bg-slate-900 text-white border-slate-800"
+            isDark
+              ? "bg-zinc-900 text-white border-zinc-800"
+              : "bg-slate-900 text-white border-slate-800"
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -354,7 +245,11 @@ export default function DocumentUploadModal({
               <h2 className="text-base font-semibold tracking-tight text-white">
                 Knowledge Base Documents
               </h2>
-              <p className={`text-xs ${isDark ? "text-zinc-400" : "text-slate-400"}`}>
+              <p
+                className={`text-xs ${
+                  isDark ? "text-zinc-400" : "text-slate-400"
+                }`}
+              >
                 Upload and manage policy documents for AI Assistant retrieval
               </p>
             </div>
@@ -373,11 +268,10 @@ export default function DocumentUploadModal({
         </div>
 
         <div className="p-5 sm:p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-          {/* Hidden File Input */}
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,.docx,.txt,.md"
+            accept={SUPPORTED_UPLOAD_EXTENSIONS.join(",")}
             onChange={handleFileChange}
             className="hidden"
           />
@@ -414,16 +308,23 @@ export default function DocumentUploadModal({
                 <UploadCloud className="w-5 h-5" />
               )}
             </div>
-            <h3 className={`text-sm font-semibold ${isDark ? "text-zinc-100" : "text-slate-800"}`}>
+            <h3
+              className={`text-sm font-semibold ${
+                isDark ? "text-zinc-100" : "text-slate-800"
+              }`}
+            >
               {isUploading
                 ? `Indexing: ${uploadingFileName || "Document"}...`
                 : "Click to select or drop document here"}
             </h3>
-            <p className={`text-xs mt-1 ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+            <p
+              className={`text-xs mt-1 ${
+                isDark ? "text-zinc-400" : "text-slate-500"
+              }`}
+            >
               Supports PDF, Word (DOCX), and Text (TXT, MD) up to 25MB
             </p>
 
-            {/* Progress bar */}
             {isUploading && (
               <div className="mt-4 max-w-xs mx-auto">
                 <div
@@ -436,10 +337,14 @@ export default function DocumentUploadModal({
                     style={{ width: `${uploadProgress}%` }}
                   />
                 </div>
-                <p className={`text-[11px] mt-1.5 font-medium ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                <p
+                  className={`text-[11px] mt-1.5 font-medium ${
+                    isDark ? "text-zinc-400" : "text-slate-500"
+                  }`}
+                >
                   {uploadProgress < 90
                     ? `Uploading ${uploadingFileName || "file"} (${uploadProgress}%)`
-                    : `Extracting pages & embedding sections into knowledge base...`}
+                    : "Extracting pages & embedding sections into knowledge base..."}
                 </p>
               </div>
             )}
@@ -467,8 +372,9 @@ export default function DocumentUploadModal({
                 </div>
                 <div className="flex items-center gap-2 ml-auto">
                   <span
-                    className={`px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide border ${getStatusBadge(
-                      "READY"
+                    className={`px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide border ${getDocumentStatusBadgeClass(
+                      "READY",
+                      isDark
                     )}`}
                   >
                     READY
@@ -477,13 +383,15 @@ export default function DocumentUploadModal({
               </div>
 
               <p className={`text-xs ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                Document is indexed and actively available for AI Assistant queries and citations.
+                Document is indexed and actively available for AI Assistant
+                queries and citations.
               </p>
 
-              {/* Incremental Embedding Breakdown */}
               <div
                 className={`rounded-lg p-3 shadow-2xs space-y-2 border ${
-                  isDark ? "bg-zinc-950 border-zinc-800" : "bg-white border-emerald-100"
+                  isDark
+                    ? "bg-zinc-950 border-zinc-800"
+                    : "bg-white border-emerald-100"
                 }`}
               >
                 <div
@@ -495,12 +403,15 @@ export default function DocumentUploadModal({
                     <Sparkles className="w-3 h-3 text-indigo-400" />
                     <span>Incremental Embedding Breakdown</span>
                   </span>
-                  <span className={`text-[11px] font-mono ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
+                  <span
+                    className={`text-[11px] font-mono ${
+                      isDark ? "text-zinc-300" : "text-slate-600"
+                    }`}
+                  >
                     Total Chunks: {uploadResult.total_chunks || 0}
                   </span>
                 </div>
 
-                {/* Minimal Professional Stat Counters */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-center">
                   <div
                     className={`p-2 rounded-md border ${
@@ -592,17 +503,23 @@ export default function DocumentUploadModal({
                   </div>
                 </div>
 
-                {uploadResult.chunks_skipped > 0 && !uploadResult.chunks_added && !uploadResult.chunks_updated && (
-                  <div
-                    className={`text-[11px] px-2.5 py-1.5 rounded flex items-center gap-1.5 border ${
-                      isDark
-                        ? "text-amber-300 bg-amber-950/40 border-amber-800/60"
-                        : "text-amber-800 bg-amber-50/80 border-amber-200/70"
-                    }`}
-                  >
-                    <span>Document matches existing version. All {uploadResult.chunks_skipped} sections are already indexed & ready.</span>
-                  </div>
-                )}
+                {uploadResult.chunks_skipped > 0 &&
+                  !uploadResult.chunks_added &&
+                  !uploadResult.chunks_updated && (
+                    <div
+                      className={`text-[11px] px-2.5 py-1.5 rounded flex items-center gap-1.5 border ${
+                        isDark
+                          ? "text-amber-300 bg-amber-950/40 border-amber-800/60"
+                          : "text-amber-800 bg-amber-50/80 border-amber-200/70"
+                      }`}
+                    >
+                      <span>
+                        Document matches existing version. All{" "}
+                        {uploadResult.chunks_skipped} sections are already
+                        indexed & ready.
+                      </span>
+                    </div>
+                  )}
               </div>
             </div>
           )}
@@ -617,7 +534,11 @@ export default function DocumentUploadModal({
               }`}
             >
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0" />
-              <span>{typeof uploadError === "string" ? uploadError : JSON.stringify(uploadError)}</span>
+              <span>
+                {typeof uploadError === "string"
+                  ? uploadError
+                  : JSON.stringify(uploadError)}
+              </span>
             </div>
           )}
 
@@ -650,14 +571,23 @@ export default function DocumentUploadModal({
                     {documents.length}
                   </span>
                 </h3>
-                <span className={`hidden sm:inline text-xs select-none ${isDark ? "text-zinc-600" : "text-slate-300"}`}>•</span>
-                <span className={`hidden sm:inline text-xs font-medium ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                <span
+                  className={`hidden sm:inline text-xs select-none ${
+                    isDark ? "text-zinc-600" : "text-slate-300"
+                  }`}
+                >
+                  •
+                </span>
+                <span
+                  className={`hidden sm:inline text-xs font-medium ${
+                    isDark ? "text-zinc-400" : "text-slate-500"
+                  }`}
+                >
                   {totalSections} total indexed sections
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
-                {/* Search Filter Input */}
                 {documents.length > 2 && (
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -683,7 +613,6 @@ export default function DocumentUploadModal({
                   </div>
                 )}
 
-                {/* Refresh Button */}
                 <button
                   onClick={handleRefresh}
                   disabled={isLoading || isRefreshing}
@@ -696,7 +625,9 @@ export default function DocumentUploadModal({
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 transition-transform ${
-                      isRefreshing || isLoading ? "animate-spin text-indigo-400" : ""
+                      isRefreshing || isLoading
+                        ? "animate-spin text-indigo-400"
+                        : ""
                     }`}
                   />
                   <span className="hidden sm:inline">Refresh</span>
@@ -712,7 +643,8 @@ export default function DocumentUploadModal({
                     : "bg-slate-50 border-slate-200 text-slate-500"
                 }`}
               >
-                No documents uploaded yet. Upload your first policy document above.
+                No documents uploaded yet. Upload your first policy document
+                above.
               </div>
             ) : filteredDocuments.length === 0 ? (
               <div
@@ -733,11 +665,12 @@ export default function DocumentUploadModal({
                 }`}
               >
                 {filteredDocuments.map((doc) => {
-                  const isDefaultDoc =
-                    Boolean(doc.is_default) ||
-                    doc.document_id === "00000000-0000-0000-0000-000000000002" ||
-                    doc.file_name === "WorkPilot_Company_Policy.pdf";
-                  const fileConfig = getFileTypeConfig(doc.file_name, doc.file_type, isDark);
+                  const isDefaultDoc = isDefaultPolicyDocument(doc);
+                  const fileConfig = getFileTypeConfig(
+                    doc.file_name,
+                    doc.file_type,
+                    isDark
+                  );
 
                   return (
                     <div
@@ -749,7 +682,6 @@ export default function DocumentUploadModal({
                       title={`Click to view ${doc.file_name}`}
                     >
                       <div className="flex items-start gap-3 min-w-0">
-                        {/* File Type Icon */}
                         <div
                           className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 shadow-2xs group-hover:scale-105 transition-transform ${fileConfig.iconClass}`}
                         >
@@ -768,64 +700,97 @@ export default function DocumentUploadModal({
                               {doc.file_name}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getStatusBadge(
-                                doc.status
+                              className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${getDocumentStatusBadgeClass(
+                                doc.status,
+                                isDark
                               )}`}
                             >
                               {doc.status}
                             </span>
                           </div>
 
-                          {/* Metadata Row: Sections, Type, Indexed Date, and Updated Date */}
                           <div
                             className={`flex items-center gap-2 mt-1 text-[11px] flex-wrap ${
                               isDark ? "text-zinc-400" : "text-slate-500"
                             }`}
                           >
-                            {/* Sections count */}
-                            <span className={`font-medium ${isDark ? "text-zinc-300" : "text-slate-600"}`}>
-                              {doc.chunk_count} {doc.chunk_count === 1 ? "section" : "sections"}
+                            <span
+                              className={`font-medium ${
+                                isDark ? "text-zinc-300" : "text-slate-600"
+                              }`}
+                            >
+                              {doc.chunk_count}{" "}
+                              {doc.chunk_count === 1 ? "section" : "sections"}
                             </span>
 
-                            <span className={`select-none ${isDark ? "text-zinc-600" : "text-slate-300"}`}>•</span>
+                            <span
+                              className={`select-none ${
+                                isDark ? "text-zinc-600" : "text-slate-300"
+                              }`}
+                            >
+                              •
+                            </span>
 
-                            {/* File format */}
                             <span
                               className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border uppercase ${fileConfig.badgeClass}`}
                             >
                               {fileConfig.label}
                             </span>
 
-                            <span className={`select-none ${isDark ? "text-zinc-600" : "text-slate-300"}`}>•</span>
+                            <span
+                              className={`select-none ${
+                                isDark ? "text-zinc-600" : "text-slate-300"
+                              }`}
+                            >
+                              •
+                            </span>
 
-                            {/* Indexed Date */}
                             <span
                               className="inline-flex items-center gap-1"
                               title={
                                 doc.created_at
-                                  ? `Indexed on ${formatFullDateTime(doc.created_at)}`
+                                  ? `Indexed on ${formatFullDateTime(
+                                      doc.created_at
+                                    )}`
                                   : "First indexed timestamp"
                               }
                             >
                               <Calendar className="w-3 h-3 text-indigo-400 shrink-0" />
-                              <span>Indexed: {formatDate(doc.created_at || doc.updated_at)}</span>
+                              <span>
+                                Indexed:{" "}
+                                {formatDate(doc.created_at || doc.updated_at)}
+                              </span>
                             </span>
 
-                            <span className={`select-none ${isDark ? "text-zinc-600" : "text-slate-300"}`}>•</span>
+                            <span
+                              className={`select-none ${
+                                isDark ? "text-zinc-600" : "text-slate-300"
+                              }`}
+                            >
+                              •
+                            </span>
 
-                            {/* Updated Date */}
                             <span
                               className="inline-flex items-center gap-1"
                               title={
                                 doc.updated_at
-                                  ? `Last updated on ${formatFullDateTime(doc.updated_at)}`
+                                  ? `Last updated on ${formatFullDateTime(
+                                      doc.updated_at
+                                    )}`
                                   : "Last updated timestamp"
                               }
                             >
                               <Clock className="w-3 h-3 text-blue-400 shrink-0" />
-                              <span>Updated: {formatDate(doc.updated_at || doc.created_at)}</span>
+                              <span>
+                                Updated:{" "}
+                                {formatDate(doc.updated_at || doc.created_at)}
+                              </span>
                               {doc.updated_at && formatTime(doc.updated_at) ? (
-                                <span className={isDark ? "text-zinc-500" : "text-slate-400"}>
+                                <span
+                                  className={
+                                    isDark ? "text-zinc-500" : "text-slate-400"
+                                  }
+                                >
                                   ({formatTime(doc.updated_at)})
                                 </span>
                               ) : null}
@@ -834,7 +799,6 @@ export default function DocumentUploadModal({
                         </div>
                       </div>
 
-                      {/* Right Action Area */}
                       <div className="flex items-center gap-2 shrink-0">
                         {isDefaultDoc ? (
                           <span
@@ -868,7 +832,9 @@ export default function DocumentUploadModal({
                         )}
                         <ChevronRight
                           className={`w-4 h-4 transition-colors shrink-0 ${
-                            isDark ? "text-zinc-600 group-hover:text-zinc-400" : "text-slate-300 group-hover:text-slate-500"
+                            isDark
+                              ? "text-zinc-600 group-hover:text-zinc-400"
+                              : "text-slate-300 group-hover:text-slate-500"
                           }`}
                         />
                       </div>

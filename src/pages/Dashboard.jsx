@@ -1,5 +1,4 @@
-import { useState, useEffect } from "react";
-import ChatBot from "./components/chatbot/ChatBot";
+import { useState, useRef, useEffect } from "react";
 import {
   Cpu,
   Sparkles,
@@ -13,13 +12,13 @@ import {
   User,
   LogOut,
   ShieldCheck,
-  Bot,
-  Database,
-  Scan,
-  FolderKanban,
-  Zap,
 } from "lucide-react";
-import { getPolicyPdfUrl } from "./services/chatService";
+import ChatBot from "../components/chatbot/ChatBot";
+import CapabilityIcon from "../components/common/CapabilityIcon";
+import { PLATFORM_CAPABILITIES } from "../constants/capabilities";
+import { APP_EVENTS } from "../constants/config";
+import { useEscapeKey } from "../hooks/useEscapeKey";
+import { getPolicyPdfUrl } from "../services/chatService";
 
 export default function Dashboard({
   currentUser,
@@ -28,21 +27,35 @@ export default function Dashboard({
   onToggleTheme,
 }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const userMenuRef = useRef(null);
   const isDark = theme === "dark";
   const pdfUrl = getPolicyPdfUrl();
 
+  useEscapeKey(showUserMenu, () => setShowUserMenu(false));
+
+  useEffect(() => {
+    if (!showUserMenu) return;
+    const handleClickOutside = (e) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showUserMenu]);
+
   const handleOpenChat = () => {
-    window.dispatchEvent(new CustomEvent("open-policy-chat"));
+    window.dispatchEvent(new CustomEvent(APP_EVENTS.OPEN_CHAT));
   };
 
   const handleOpenHandbook = () => {
     window.dispatchEvent(
-      new CustomEvent("open-policy-handbook", { detail: { page: 1 } })
+      new CustomEvent(APP_EVENTS.OPEN_HANDBOOK, { detail: { page: 1 } })
     );
   };
 
   const handleOpenUpload = () => {
-    window.dispatchEvent(new CustomEvent("open-document-upload"));
+    window.dispatchEvent(new CustomEvent(APP_EVENTS.OPEN_UPLOAD));
   };
 
   return (
@@ -53,7 +66,7 @@ export default function Dashboard({
           : "bg-gradient-to-b from-slate-50 via-slate-100/50 to-slate-200/60 text-slate-900"
       }`}
     >
-      {/* Top Enterprise Header Bar (Handbook & Upload Docs removed) */}
+      {/* Top Enterprise Header Bar */}
       <header
         className={`w-full sticky top-0 z-30 px-4 sm:px-8 py-3 transition-colors duration-300 backdrop-blur-md border-b ${
           isDark
@@ -99,7 +112,6 @@ export default function Dashboard({
 
           {/* Right Header Navigation: Theme Toggle & Authenticated Profile */}
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* Theme Toggle Button */}
             <button
               type="button"
               id="home-theme-toggle-btn"
@@ -115,22 +127,25 @@ export default function Dashboard({
               {isDark ? (
                 <>
                   <Sun className="w-3.5 h-3.5 text-amber-400 group-hover:rotate-45 transition-transform duration-300" />
-                  <span className="hidden sm:inline font-medium text-zinc-300">Light</span>
+                  <span className="hidden sm:inline font-medium text-zinc-300">
+                    Light
+                  </span>
                 </>
               ) : (
                 <>
                   <Moon className="w-3.5 h-3.5 text-indigo-600 group-hover:-rotate-12 transition-transform duration-300" />
-                  <span className="hidden sm:inline font-medium text-slate-700">Dark</span>
+                  <span className="hidden sm:inline font-medium text-slate-700">
+                    Dark
+                  </span>
                 </>
               )}
             </button>
 
-            {/* Authenticated User Menu */}
-            <div className="relative">
+            <div className="relative" ref={userMenuRef}>
               <button
                 type="button"
                 id="user-profile-menu-btn"
-                onClick={() => setShowUserMenu(!showUserMenu)}
+                onClick={() => setShowUserMenu((prev) => !prev)}
                 className={`flex items-center gap-2 pl-2 pr-3 py-1 rounded-xl transition-all duration-200 cursor-pointer border ${
                   isDark
                     ? "bg-zinc-800/90 hover:bg-zinc-800 border-zinc-700 text-zinc-100"
@@ -145,7 +160,9 @@ export default function Dashboard({
                   />
                 ) : (
                   <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-indigo-600 to-violet-600 text-white flex items-center justify-center text-xs font-bold shadow-xs">
-                    {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : "U"}
+                    {currentUser?.name
+                      ? currentUser.name.charAt(0).toUpperCase()
+                      : "U"}
                   </div>
                 )}
                 <div className="text-left hidden sm:block">
@@ -167,7 +184,6 @@ export default function Dashboard({
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
               </button>
 
-              {/* Dropdown Menu */}
               {showUserMenu && (
                 <div
                   className={`absolute right-0 mt-2 w-56 rounded-2xl border shadow-xl py-2 z-50 animate-fadeIn transition-colors duration-200 ${
@@ -176,11 +192,23 @@ export default function Dashboard({
                       : "bg-white border-slate-200 text-slate-800 shadow-xl"
                   }`}
                 >
-                  <div className={`px-4 py-2 border-b ${isDark ? "border-zinc-800" : "border-slate-100"}`}>
-                    <p className={`text-xs font-bold ${isDark ? "text-white" : "text-slate-900"}`}>
+                  <div
+                    className={`px-4 py-2 border-b ${
+                      isDark ? "border-zinc-800" : "border-slate-100"
+                    }`}
+                  >
+                    <p
+                      className={`text-xs font-bold ${
+                        isDark ? "text-white" : "text-slate-900"
+                      }`}
+                    >
                       {currentUser?.name}
                     </p>
-                    <p className={`text-[11px] truncate ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                    <p
+                      className={`text-[11px] truncate ${
+                        isDark ? "text-zinc-400" : "text-slate-500"
+                      }`}
+                    >
                       {currentUser?.email}
                     </p>
                     <div
@@ -210,7 +238,10 @@ export default function Dashboard({
                   </button>
                   <button
                     type="button"
-                    onClick={onLogout}
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onLogout();
+                    }}
                     className={`w-full text-left px-4 py-2 text-xs text-rose-500 flex items-center gap-2 cursor-pointer transition ${
                       isDark ? "hover:bg-rose-500/10" : "hover:bg-rose-50"
                     }`}
@@ -225,7 +256,7 @@ export default function Dashboard({
         </div>
       </header>
 
-      {/* Main Hero & Dashboard Area (Clean, balanced, professional) */}
+      {/* Main Hero & Dashboard Area */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-12 sm:py-16 relative z-10">
         <div className="text-center max-w-4xl w-full">
           {/* Top Status Pill */}
@@ -238,8 +269,16 @@ export default function Dashboard({
           >
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
             <span>Enterprise AI Platform</span>
-            <span className={`w-1 h-1 rounded-full ${isDark ? "bg-zinc-700" : "bg-slate-400"}`} />
-            <span className={`font-normal ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+            <span
+              className={`w-1 h-1 rounded-full ${
+                isDark ? "bg-zinc-700" : "bg-slate-400"
+              }`}
+            />
+            <span
+              className={`font-normal ${
+                isDark ? "text-zinc-400" : "text-slate-500"
+              }`}
+            >
               Agents • RAG • OCR • Gen AI
             </span>
           </div>
@@ -255,7 +294,8 @@ export default function Dashboard({
             >
               <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
               <span>
-                Signed In as {currentUser?.role || "Enterprise Member"} • {currentUser?.department || "Workspace"}
+                Signed In as {currentUser?.role || "Enterprise Member"} •{" "}
+                {currentUser?.department || "Workspace"}
               </span>
             </div>
             <h1
@@ -272,7 +312,9 @@ export default function Dashboard({
               isDark ? "text-zinc-300" : "text-slate-600"
             }`}
           >
-            Unified enterprise AI platform powering intelligent agents, grounded knowledge retrieval, optical document vision, project workflows, and generative AI.
+            Unified enterprise AI platform powering intelligent agents, grounded
+            knowledge retrieval, optical document vision, project workflows, and
+            generative AI.
           </p>
 
           {/* Quick Action CTAs */}
@@ -287,7 +329,11 @@ export default function Dashboard({
                   : "bg-slate-900 hover:bg-slate-800 text-white shadow-slate-900/20"
               }`}
             >
-              <MessageCircle className={`w-4 h-4 ${isDark ? "text-zinc-950" : "text-indigo-300"}`} />
+              <MessageCircle
+                className={`w-4 h-4 ${
+                  isDark ? "text-zinc-950" : "text-indigo-300"
+                }`}
+              />
               <span>Launch AI Assistant</span>
             </button>
 
@@ -335,75 +381,37 @@ export default function Dashboard({
             </a>
           </div>
 
-          {/* Enterprise Capabilities Grid (General Professional: Agents, RAG, OCR, Projects & Gen AI) */}
+          {/* Enterprise Capabilities Grid */}
           <div className="mt-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 text-left">
-            {/* Card 1: Generic Agents */}
-            <div
-              className={`p-4 rounded-2xl border transition-all duration-300 ${
-                isDark
-                  ? "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/60 shadow-xs"
-                  : "bg-white border-slate-200/90 shadow-xs hover:border-slate-300"
-              }`}
-            >
-              <Bot className="w-5 h-5 text-indigo-500 mb-2" />
-              <h3 className={`text-xs font-bold ${isDark ? "text-zinc-100" : "text-slate-900"}`}>
-                Autonomous Agents
-              </h3>
-              <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                Goal-oriented multi-agent workflows, tool execution, and dynamic task automation.
-              </p>
-            </div>
-
-            {/* Card 2: Grounded RAG & Policies */}
-            <div
-              className={`p-4 rounded-2xl border transition-all duration-300 ${
-                isDark
-                  ? "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/60 shadow-xs"
-                  : "bg-white border-slate-200/90 shadow-xs hover:border-slate-300"
-              }`}
-            >
-              <Database className="w-5 h-5 text-emerald-500 mb-2" />
-              <h3 className={`text-xs font-bold ${isDark ? "text-zinc-100" : "text-slate-900"}`}>
-                Enterprise RAG
-              </h3>
-              <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                Hybrid dense and lexical vector retrieval grounded in official corporate knowledge.
-              </p>
-            </div>
-
-            {/* Card 3: Optical OCR Engine */}
-            <div
-              className={`p-4 rounded-2xl border transition-all duration-300 ${
-                isDark
-                  ? "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/60 shadow-xs"
-                  : "bg-white border-slate-200/90 shadow-xs hover:border-slate-300"
-              }`}
-            >
-              <Scan className="w-5 h-5 text-amber-500 mb-2" />
-              <h3 className={`text-xs font-bold ${isDark ? "text-zinc-100" : "text-slate-900"}`}>
-                OCR Document Vision
-              </h3>
-              <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                Optical transcription of embedded ER diagrams, screenshots, flowcharts, and tables.
-              </p>
-            </div>
-
-            {/* Card 4: Projects & Generative AI */}
-            <div
-              className={`p-4 rounded-2xl border transition-all duration-300 ${
-                isDark
-                  ? "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/60 shadow-xs"
-                  : "bg-white border-slate-200/90 shadow-xs hover:border-slate-300"
-              }`}
-            >
-              <Sparkles className="w-5 h-5 text-violet-500 mb-2" />
-              <h3 className={`text-xs font-bold ${isDark ? "text-zinc-100" : "text-slate-900"}`}>
-                Projects & Gen AI
-              </h3>
-              <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
-                Project workspace integration, user-story intelligence, synthesis, and creative reasoning.
-              </p>
-            </div>
+            {PLATFORM_CAPABILITIES.map((cap) => (
+              <div
+                key={cap.id}
+                className={`p-4 rounded-2xl border transition-all duration-300 ${
+                  isDark
+                    ? "bg-zinc-900 border-zinc-800 hover:border-zinc-700 hover:bg-zinc-800/60 shadow-xs"
+                    : "bg-white border-slate-200/90 shadow-xs hover:border-slate-300"
+                }`}
+              >
+                <CapabilityIcon
+                  name={cap.iconName}
+                  className={`w-5 h-5 mb-2 ${cap.dashboardIconColor}`}
+                />
+                <h3
+                  className={`text-xs font-bold ${
+                    isDark ? "text-zinc-100" : "text-slate-900"
+                  }`}
+                >
+                  {cap.title}
+                </h3>
+                <p
+                  className={`text-[11px] mt-1 leading-relaxed ${
+                    isDark ? "text-zinc-400" : "text-slate-500"
+                  }`}
+                >
+                  {cap.description}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </main>

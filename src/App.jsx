@@ -1,50 +1,21 @@
 import { useState, useEffect } from "react";
-import AuthPage from "./components/auth/AuthPage";
-import Dashboard from "./Dashboard";
+import AuthPage from "./pages/AuthPage";
+import Dashboard from "./pages/Dashboard";
+import { APP_EVENTS } from "./constants/config";
+import { useTheme } from "./hooks/useTheme";
 import { getCurrentUser, logoutUser } from "./services/authService";
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(() => getCurrentUser());
-
-  // Global application theme state: "dark" | "light"
-  const [theme, setTheme] = useState(() => {
-    if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("ai_theme") || localStorage.getItem("ai_auth_theme");
-      if (saved === "light" || saved === "dark") return saved;
-      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) {
-        return "light";
-      }
-    }
-    return "dark";
-  });
-
-  // Apply theme to documentElement
-  useEffect(() => {
-    if (typeof document !== "undefined") {
-      const root = document.documentElement;
-      if (theme === "dark") {
-        root.classList.add("dark");
-        root.setAttribute("data-theme", "dark");
-      } else {
-        root.classList.remove("dark");
-        root.setAttribute("data-theme", "light");
-      }
-      localStorage.setItem("ai_theme", theme);
-      localStorage.setItem("ai_auth_theme", theme);
-    }
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
-  };
+  const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     const handleUnauthorized = () => {
       setCurrentUser(null);
     };
-    window.addEventListener("ai-assistant-unauthorized", handleUnauthorized);
+    window.addEventListener(APP_EVENTS.UNAUTHORIZED, handleUnauthorized);
     return () => {
-      window.removeEventListener("ai-assistant-unauthorized", handleUnauthorized);
+      window.removeEventListener(APP_EVENTS.UNAUTHORIZED, handleUnauthorized);
     };
   }, []);
 

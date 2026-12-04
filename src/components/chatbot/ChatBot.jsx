@@ -1,36 +1,39 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { MessageCircle } from "lucide-react";
 import ChatHeader from "./ChatHeader";
 import ChatMessages from "./ChatMessages";
 import ChatInput from "./ChatInput";
 import PolicyHandbookModal from "./PolicyHandbookModal";
 import DocumentUploadModal from "./DocumentUploadModal";
+import { APP_EVENTS, DEFAULT_POLICY_DOC } from "../../constants/config";
+import { useEscapeKey } from "../../hooks/useEscapeKey";
 import { sendMessage } from "../../services/chatService";
+import { isDefaultPolicyDocument } from "../../utils/documentParser";
+
+const INITIAL_HANDBOOK_DOC = {
+  documentId: DEFAULT_POLICY_DOC.documentId,
+  documentName: DEFAULT_POLICY_DOC.documentName,
+  isDefault: true,
+  targetSection: null,
+  targetTopic: null,
+};
 
 export default function ChatBot({ isDark: propIsDark }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
 
-  // Active dark mode state (from prop or documentElement class)
   const activeIsDark =
     propIsDark !== undefined
       ? propIsDark
-      : typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+      : typeof document !== "undefined" &&
+        document.documentElement.classList.contains("dark");
 
-  // Handbook Viewer Modal State
   const [isHandbookOpen, setIsHandbookOpen] = useState(false);
   const [handbookPage, setHandbookPage] = useState(1);
   const [handbookHighlight, setHandbookHighlight] = useState("");
-  const [handbookDocInfo, setHandbookDocInfo] = useState({
-    documentId: "00000000-0000-0000-0000-000000000002",
-    documentName: "WorkPilot_Company_Policy.pdf",
-    isDefault: true,
-    targetSection: null,
-    targetTopic: null,
-  });
+  const [handbookDocInfo, setHandbookDocInfo] = useState(INITIAL_HANDBOOK_DOC);
 
-  // Document Upload Modal State
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   const [messages, setMessages] = useState([]);
@@ -43,9 +46,16 @@ export default function ChatBot({ isDark: propIsDark }) {
     return `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   });
 
-  const handleOpenHandbook = (page = 1, docInfoOrHighlight = null) => {
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
+  const handleOpenHandbook = useCallback((page = 1, docInfoOrHighlight = null) => {
     setHandbookPage(page || 1);
-    if (docInfoOrHighlight && typeof docInfoOrHighlight === "object" && docInfoOrHighlight.documentId) {
+    if (
+      docInfoOrHighlight &&
+      typeof docInfoOrHighlight === "object" &&
+      docInfoOrHighlight.documentId
+    ) {
       setHandbookDocInfo({
         documentId: docInfoOrHighlight.documentId,
         documentName: docInfoOrHighlight.documentName || "Document",
@@ -57,38 +67,72 @@ export default function ChatBot({ isDark: propIsDark }) {
     } else if (typeof docInfoOrHighlight === "string") {
       setHandbookHighlight(docInfoOrHighlight);
     } else {
-      setHandbookDocInfo({
-        documentId: "00000000-0000-0000-0000-000000000002",
-        documentName: "WorkPilot_Company_Policy.pdf",
-        isDefault: true,
-        targetSection: null,
-        targetTopic: null,
-      });
+      setHandbookDocInfo(INITIAL_HANDBOOK_DOC);
       setHandbookHighlight("");
     }
     setIsUploadModalOpen(false);
     setIsHandbookOpen(true);
-  };
+  }, []);
 
-  const handleOpenUploadModal = () => {
+  const handleOpenUploadModal = useCallback(() => {
     setIsUploadModalOpen(true);
-  };
+  }, []);
 
-  const handleUploadSuccess = (result) => {
+  const handleUploadSuccess = useCallback((result) => {
     setMessages((prev) => [
       ...prev,
       {
         role: "assistant",
-        content: `📄 **${result.file_name}** indexed successfully into knowledge base!\n\n` +
+        content:
+          `📄 **${result.file_name}** indexed successfully into knowledge base!\n\n` +
           `* **Status:** \`${result.status}\`\n` +
           `* **Total Chunks:** ${result.total_chunks}\n` +
           `* **Added:** ${result.chunks_added} | **Re-embedded:** ${result.chunks_updated} | **Skipped (0 cost):** ${result.chunks_skipped} | **Deleted:** ${result.chunks_deleted}\n\n` +
           `You can now ask questions about the contents of **${result.file_name}**!`,
       },
     ]);
-  };
+  }, []);
 
-  // Listen for global custom events to open handbook, chat, or upload from anywhere
+  const handleSendMessage = useCallback(
+    async (text) => {
+      setError(null);
+      const historyPayload = messagesRef.current.slice(-8).map((m) => ({
+        role: m.role,
+        content: m.content,
+      }));
+      setMessages((prev) => [...prev, { role: "user", content: text }]);
+
+      setIsSending(true);
+      try {
+        const response = await sendMessage(text, historyPayload, sessionId);
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: response.answer,
+            sources: response.sources || [],
+            show_pdf: Boolean(response.show_pdf),
+          },
+        ]);
+      } catch (err) {
+        const detail =
+          err.response?.data?.error?.message ||
+          err.response?.data?.detail ||
+          "Failed to connect to the AI assistant backend server.";
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: `⚠️ Error: ${detail}`,
+          },
+        ]);
+      } finally {
+        setIsSending(false);
+      }
+    },
+    [sessionId]
+  );
+
   useEffect(() => {
     const handleOpenHandbookEvent = (e) => {
       const page = e.detail?.page || 1;
@@ -106,34 +150,23 @@ export default function ChatBot({ isDark: propIsDark }) {
     const handleOpenUploadEvent = () => {
       handleOpenUploadModal();
     };
-    window.addEventListener("open-policy-handbook", handleOpenHandbookEvent);
-    window.addEventListener("open-policy-chat", handleOpenChatEvent);
-    window.addEventListener("open-document-upload", handleOpenUploadEvent);
+
+    window.addEventListener(APP_EVENTS.OPEN_HANDBOOK, handleOpenHandbookEvent);
+    window.addEventListener(APP_EVENTS.OPEN_CHAT, handleOpenChatEvent);
+    window.addEventListener(APP_EVENTS.OPEN_UPLOAD, handleOpenUploadEvent);
     return () => {
-      window.removeEventListener("open-policy-handbook", handleOpenHandbookEvent);
-      window.removeEventListener("open-policy-chat", handleOpenChatEvent);
-      window.removeEventListener("open-document-upload", handleOpenUploadEvent);
+      window.removeEventListener(
+        APP_EVENTS.OPEN_HANDBOOK,
+        handleOpenHandbookEvent
+      );
+      window.removeEventListener(APP_EVENTS.OPEN_CHAT, handleOpenChatEvent);
+      window.removeEventListener(APP_EVENTS.OPEN_UPLOAD, handleOpenUploadEvent);
     };
-  }, []);
+  }, [handleOpenHandbook, handleOpenUploadModal, handleSendMessage]);
 
+  useEscapeKey(isMaximized, () => setIsMaximized(false));
 
-  // Keyboard shortcut: Escape to restore or exit maximize
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        if (isMaximized) {
-          setIsMaximized(false);
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isMaximized]);
-
-  // Window state toggles
-  const handleToggleMinimize = () => {
-    setIsMinimized((prev) => !prev);
-  };
+  const handleToggleMinimize = () => setIsMinimized((prev) => !prev);
 
   const handleToggleMaximize = () => {
     setIsMinimized(false);
@@ -146,45 +179,6 @@ export default function ChatBot({ isDark: propIsDark }) {
     setIsMaximized(false);
   };
 
-  // Send message handler (Live Backend API)
-  const handleSendMessage = async (text) => {
-    setError(null);
-    const historyPayload = messages.slice(-8).map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
-
-    setIsSending(true);
-    try {
-      const response = await sendMessage(text, historyPayload, sessionId);
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: response.answer,
-          sources: response.sources || [],
-          show_pdf: Boolean(response.show_pdf),
-        },
-      ]);
-    } catch (err) {
-      const detail =
-        err.response?.data?.error?.message ||
-        err.response?.data?.detail ||
-        "Failed to connect to the AI assistant backend server.";
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: `⚠️ Error: ${detail}`,
-        },
-      ]);
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  // Dynamic window classes based on dashboard theme state
   const windowClasses = isMinimized
     ? `fixed z-50 right-4 bottom-4 sm:right-6 sm:bottom-6 w-72 sm:w-84 h-14 rounded-2xl border shadow-2xl overflow-hidden transition-all duration-300 ease-in-out ${
         activeIsDark
@@ -205,7 +199,6 @@ export default function ChatBot({ isDark: propIsDark }) {
 
   return (
     <>
-      {/* Floating Chatbot Launcher Button: In Dark mode light icon, in Light mode old black icon */}
       {!isOpen && (
         <button
           onClick={() => {
@@ -223,10 +216,8 @@ export default function ChatBot({ isDark: propIsDark }) {
         </button>
       )}
 
-      {/* Floating Chat Window */}
       {isOpen && (
         <div className={windowClasses}>
-          {/* Header with Minimize / Maximize / Close */}
           <ChatHeader
             onClose={handleClose}
             onMinimize={handleToggleMinimize}
@@ -238,10 +229,8 @@ export default function ChatBot({ isDark: propIsDark }) {
             isDark={activeIsDark}
           />
 
-          {/* Body and Input (Hidden when minimized) */}
           {!isMinimized && (
             <>
-              {/* Message Thread */}
               <ChatMessages
                 messages={messages}
                 isSending={isSending}
@@ -252,7 +241,6 @@ export default function ChatBot({ isDark: propIsDark }) {
                 isDark={activeIsDark}
               />
 
-              {/* Input Footer */}
               <ChatInput
                 onSendMessage={handleSendMessage}
                 onOpenUploadModal={handleOpenUploadModal}
@@ -265,7 +253,6 @@ export default function ChatBot({ isDark: propIsDark }) {
         </div>
       )}
 
-      {/* Policy Handbook & Document Viewer Modal */}
       <PolicyHandbookModal
         isOpen={isHandbookOpen}
         onClose={() => setIsHandbookOpen(false)}
@@ -279,7 +266,6 @@ export default function ChatBot({ isDark: propIsDark }) {
         isDark={activeIsDark}
       />
 
-      {/* Incremental Document Upload & Knowledge Base Modal */}
       <DocumentUploadModal
         isOpen={isUploadModalOpen}
         onClose={() => setIsUploadModalOpen(false)}
@@ -289,10 +275,7 @@ export default function ChatBot({ isDark: propIsDark }) {
           handleOpenHandbook(1, {
             documentId: doc.document_id || doc.documentId,
             documentName: doc.file_name || doc.documentName,
-            isDefault:
-              Boolean(doc.is_default || doc.isDefault) ||
-              (doc.document_id || doc.documentId) === "00000000-0000-0000-0000-000000000002" ||
-              (doc.file_name || doc.documentName) === "WorkPilot_Company_Policy.pdf",
+            isDefault: isDefaultPolicyDocument(doc),
           });
         }}
       />

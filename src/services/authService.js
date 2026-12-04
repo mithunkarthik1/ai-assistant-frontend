@@ -4,7 +4,6 @@ import api, {
   STORAGE_REFRESH_TOKEN_KEY,
 } from "./api";
 
-// Backend Auth Endpoints (FastAPI)
 export const AUTH_ENDPOINTS = {
   LOGIN: "/auth/login",
   LOGOUT: "/auth/logout",
@@ -14,26 +13,31 @@ export const AUTH_ENDPOINTS = {
 };
 
 /**
- * Helper to extract user-friendly error string from FastAPI/Pydantic errors
+ * Extracts a user-friendly error string from FastAPI/Pydantic responses.
  */
-export function formatErrorMessage(err, defaultMsg = "An unexpected error occurred.") {
+export function formatErrorMessage(
+  err,
+  defaultMsg = "An unexpected error occurred."
+) {
   if (!err) return defaultMsg;
   const detail = err.response?.data?.detail;
   if (typeof detail === "string") {
     return detail;
   }
   if (Array.isArray(detail) && detail.length > 0) {
-    const msgs = detail.map((d) => (d.msg ? d.msg.replace(/^Value error, /, "") : JSON.stringify(d)));
-    return msgs.join(". ");
+    return detail
+      .map((d) =>
+        d.msg ? d.msg.replace(/^Value error, /, "") : JSON.stringify(d)
+      )
+      .join(". ");
   }
   return err.response?.data?.message || err.message || defaultMsg;
 }
 
 /**
- * Raw Auth API Client calling FastAPI endpoints directly
+ * Raw Auth API client targeting FastAPI endpoints.
  */
 export const authApi = {
-  // 1. POST /api/v1/auth/login
   login: async ({ email_address, password }) => {
     const res = await api.post(AUTH_ENDPOINTS.LOGIN, {
       email_address,
@@ -42,7 +46,6 @@ export const authApi = {
     return res.data;
   },
 
-  // 2. POST /api/v1/auth/signin (Register real user)
   signin: async ({ name, email_address, password, phone_number }) => {
     const payload = {
       name: name?.trim() || null,
@@ -54,32 +57,22 @@ export const authApi = {
     return res.data;
   },
 
-  // 3. GET /api/v1/auth/profile
   profile: async () => {
     const res = await api.get(AUTH_ENDPOINTS.PROFILE);
     return res.data;
   },
 
-  // 4. POST /api/v1/auth/refresh
   refresh: async (refresh_token) => {
-    const res = await api.post(AUTH_ENDPOINTS.REFRESH, {
-      refresh_token,
-    });
+    const res = await api.post(AUTH_ENDPOINTS.REFRESH, { refresh_token });
     return res.data;
   },
 
-  // 5. POST /api/v1/auth/logout
   logout: async (refresh_token) => {
-    const res = await api.post(AUTH_ENDPOINTS.LOGOUT, {
-      refresh_token,
-    });
+    const res = await api.post(AUTH_ENDPOINTS.LOGOUT, { refresh_token });
     return res.data;
   },
 };
 
-/**
- * Get current authenticated user from localStorage
- */
 export function getCurrentUser() {
   try {
     const raw = localStorage.getItem(STORAGE_USER_KEY);
@@ -89,9 +82,6 @@ export function getCurrentUser() {
   }
 }
 
-/**
- * Get current active JWT access token
- */
 export function getAuthToken() {
   try {
     return localStorage.getItem(STORAGE_TOKEN_KEY);
@@ -100,9 +90,6 @@ export function getAuthToken() {
   }
 }
 
-/**
- * Login user helper that hits real backend /auth/login and stores tokens
- */
 export async function loginUser({ email, password, remember = true }) {
   const cleanEmail = String(email || "").trim().toLowerCase();
   if (!cleanEmail) {
@@ -122,13 +109,11 @@ export async function loginUser({ email, password, remember = true }) {
     const accessToken = tokenData.access_token;
     const refreshToken = tokenData.refresh_token;
 
-    // Save tokens in localStorage
     localStorage.setItem(STORAGE_TOKEN_KEY, accessToken);
     if (refreshToken) {
       localStorage.setItem(STORAGE_REFRESH_TOKEN_KEY, refreshToken);
     }
 
-    // Fetch user profile using the new Bearer token
     let userProfile = null;
     try {
       const profileRes = await authApi.profile();
@@ -139,7 +124,8 @@ export async function loginUser({ email, password, remember = true }) {
 
     const userData = {
       id: userProfile?.user_id || "auth_user",
-      name: userProfile?.name || cleanEmail.split("@")[0].replace(/[._-]/g, " "),
+      name:
+        userProfile?.name || cleanEmail.split("@")[0].replace(/[._-]/g, " "),
       email: userProfile?.email || cleanEmail,
       role: userProfile?.role || "user",
       department: "Enterprise",
@@ -149,15 +135,20 @@ export async function loginUser({ email, password, remember = true }) {
     localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(userData));
     return userData;
   } catch (err) {
-    const errorMsg = formatErrorMessage(err, "Authentication failed. Please check your credentials.");
+    const errorMsg = formatErrorMessage(
+      err,
+      "Authentication failed. Please check your credentials."
+    );
     throw new Error(errorMsg);
   }
 }
 
-/**
- * Register a real user with original credentials via /auth/signin, then log them in
- */
-export async function signupUser({ name, email, password, phone_number = null }) {
+export async function signupUser({
+  name,
+  email,
+  password,
+  phone_number = null,
+}) {
   const cleanName = String(name || "").trim();
   const cleanEmail = String(email || "").trim().toLowerCase();
 
@@ -172,7 +163,6 @@ export async function signupUser({ name, email, password, phone_number = null })
   }
 
   try {
-    // 1. Create original user in PostgreSQL
     await authApi.signin({
       name: cleanName,
       email_address: cleanEmail,
@@ -180,21 +170,20 @@ export async function signupUser({ name, email, password, phone_number = null })
       phone_number: phone_number || null,
     });
 
-    // 2. Automatically log the newly registered user in to get active JWT tokens
     return await loginUser({
       email: cleanEmail,
       password,
       remember: true,
     });
   } catch (err) {
-    const errorMsg = formatErrorMessage(err, "Account creation failed. Please check your details.");
+    const errorMsg = formatErrorMessage(
+      err,
+      "Account creation failed. Please check your details."
+    );
     throw new Error(errorMsg);
   }
 }
 
-/**
- * Logout user: invalidates refresh token on backend and clears local storage
- */
 export async function logoutUser() {
   try {
     const refreshToken = localStorage.getItem(STORAGE_REFRESH_TOKEN_KEY);
@@ -214,14 +203,11 @@ export async function logoutUser() {
   }
 }
 
-/**
- * Fetch profile helper that calls the /auth/profile endpoint
- */
 export async function fetchProfile() {
   try {
     const res = await authApi.profile();
     return res.data;
-  } catch (err) {
+  } catch {
     return null;
   }
 }
