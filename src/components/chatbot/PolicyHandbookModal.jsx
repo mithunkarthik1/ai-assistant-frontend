@@ -12,7 +12,7 @@ import {
 import ReactMarkdown from "react-markdown";
 import { APP_EVENTS, DEFAULT_POLICY_DOC } from "../../constants/config";
 import { useEscapeKey } from "../../hooks/useEscapeKey";
-import { getDocumentPages, getPolicyPdfUrl } from "../../services/chatService";
+import { getDocumentPages, getSampleDocumentUrl } from "../../services/chatService";
 import { parseDocumentBlocks } from "../../utils/documentParser";
 import ImageWithLightbox from "./ImageWithLightbox";
 
@@ -37,7 +37,7 @@ export default function PolicyHandbookModal({
   const pageRefs = useRef({});
   const scrollContainerRef = useRef(null);
 
-  const pdfUrl = getPolicyPdfUrl();
+  const pdfUrl = getSampleDocumentUrl();
 
   useEffect(() => {
     if (!isDefault) {

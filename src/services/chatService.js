@@ -1,5 +1,5 @@
 import api, { STORAGE_TOKEN_KEY } from "./api";
-import { API_BASE_URL } from "../constants/config";
+import { API_BASE_URL, DEFAULT_POLICY_DOC } from "../constants/config";
 
 export async function sendMessage(message, history = [], sessionId = null) {
   const payload = { message };
@@ -15,25 +15,28 @@ export async function getChatHistory() {
   return response.data;
 }
 
-export async function getPolicyPages() {
-  const response = await api.get("/chat/policy-pages");
-  return response.data;
-}
-
 export async function getDocumentPages(documentId = null) {
-  if (!documentId) {
-    return await getPolicyPages();
+  let targetId = documentId;
+  if (!targetId || targetId === DEFAULT_POLICY_DOC.documentId) {
+    const docs = await getDocuments();
+    const defaultDoc = docs.find((d) => d.is_default) || docs[0];
+    if (defaultDoc?.document_id) {
+      targetId = defaultDoc.document_id;
+    }
   }
-  const response = await api.get(`/documents/${documentId}/pages`);
+  if (!targetId) {
+    return { pages: [] };
+  }
+  const response = await api.get(`/documents/${targetId}/pages`);
   return response.data;
 }
 
-export function getPolicyPdfUrl() {
+export function getSampleDocumentUrl() {
   const baseURL = api.defaults.baseURL || API_BASE_URL;
   const token = localStorage.getItem(STORAGE_TOKEN_KEY);
   return token
-    ? `${baseURL}/chat/pdf?token=${encodeURIComponent(token)}`
-    : `${baseURL}/chat/pdf`;
+    ? `${baseURL}/documents/sample-document?token=${encodeURIComponent(token)}`
+    : `${baseURL}/documents/sample-document`;
 }
 
 export async function uploadDocument(file, onProgress = null) {

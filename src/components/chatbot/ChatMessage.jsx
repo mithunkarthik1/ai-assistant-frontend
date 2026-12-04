@@ -1,7 +1,6 @@
 import { useState, useMemo } from "react";
 import { Bot, User, Copy, Check, FileText, ExternalLink } from "lucide-react";
 import ReactMarkdown from "react-markdown";
-import { getPolicyPdfUrl } from "../../services/chatService";
 import {
   extractUniqueCitedDocs,
   filterDisplayDocs,
@@ -17,7 +16,6 @@ export default function ChatMessage({
 }) {
   const isUser = message.role === "user";
   const [copied, setCopied] = useState(false);
-  const pdfUrl = getPolicyPdfUrl();
 
   const handleCopy = async () => {
     try {
